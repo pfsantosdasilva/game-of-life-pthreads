@@ -1,0 +1,8 @@
+# .gitignore - Build outputs (objects, binaries, profiling data) kept out of git.
+build/
+life_seq
+life_par
+*.o
+*.out
+*_pg
+gmon.out
