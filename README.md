@@ -12,6 +12,19 @@ make test       # runs tests/run_tests.sh against every case
 make clean
 ```
 
+## Input generator and profiling
+
+```
+python3 tools/gen_input.py L C density N_GEN seed [-o FILE]
+make profile    # builds ./life_seq_pg (-pg -fno-inline), runs it on a generated
+                # 2000x2000, 200-generation input, writes results/gprof_seq.txt
+```
+
+`gen_input.py` writes a random input file in the format below: each cell is alive
+with probability `density` (0..1), and the same arguments always produce the same
+file. Output goes to stdout unless `-o` is given. `make profile` keeps the large
+generated input under `build/`; `make clean` removes it but keeps `results/`.
+
 ## Input format
 
 Whitespace-separated integers:

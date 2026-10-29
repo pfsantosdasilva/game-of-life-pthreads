@@ -1,12 +1,20 @@
 # Makefile - Builds the Game of Life programs and runs the test suite.
 #
-# Targets: all (default), life_seq, test, clean.
+# Targets: all (default), life_seq, life_seq_pg, profile, test, clean.
 # Binaries are placed in the project root. Warnings are treated as errors.
+# life_seq_pg is built with -pg -fno-inline so gprof can attribute time to each
+# function separately; its objects live in build/pg/. profile writes
+# results/gprof_seq.txt from a generated input kept under build/.
 
 CC      := gcc
 CFLAGS  := -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror
 
 LIFE_OBJ := build/life.o
+
+PGFLAGS := -std=c11 -O2 -pg -fno-inline
+PG_OBJ  := build/pg/life_seq.o build/pg/life.o
+
+PROFILE_INPUT := build/profile_input.txt
 
 all: life_seq
 
@@ -19,10 +27,26 @@ build/%.o: src/%.c src/life.h | build
 build:
 	mkdir -p build
 
+build/pg:
+	mkdir -p build/pg
+
+life_seq_pg: $(PG_OBJ)
+	$(CC) $(PGFLAGS) -o $@ $^
+
+build/pg/%.o: src/%.c src/life.h | build/pg
+	$(CC) $(PGFLAGS) -c -o $@ $<
+
+profile: life_seq_pg | build
+	python3 tools/gen_input.py 2000 2000 0.3 200 42 -o $(PROFILE_INPUT)
+	mkdir -p results
+	./life_seq_pg $(PROFILE_INPUT) > /dev/null
+	gprof -b ./life_seq_pg gmon.out > results/gprof_seq.txt
+	rm -f gmon.out
+
 test: life_seq
 	BIN=./life_seq ./tests/run_tests.sh
 
 clean:
-	rm -rf build life_seq
+	rm -rf build life_seq life_seq_pg gmon.out
 
-.PHONY: all test clean
+.PHONY: all test clean profile

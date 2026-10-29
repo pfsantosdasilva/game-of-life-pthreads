@@ -1,0 +1,63 @@
+Flat profile:
+
+Each sample counts as 0.01 seconds.
+  %   cumulative   self              self     total           
+ time   seconds   seconds    calls  ms/call  ms/call  name    
+ 80.40     10.34    10.34 800000000     0.00     0.00  life_neighbours
+ 19.13     12.80     2.46      200    12.30    64.00  life_step_rows
+  0.23     12.83     0.03        1    30.00    30.00  life_write
+  0.16     12.85     0.02  2401402     0.00     0.00  read_value
+  0.08     12.86     0.01        1    10.00    30.00  life_load
+  0.00     12.86     0.00      200     0.00     0.00  life_step
+  0.00     12.86     0.00        2     0.00     0.00  grid_alloc
+  0.00     12.86     0.00        2     0.00     0.00  grid_free
+
+			Call graph
+
+
+granularity: each sample hit covers 4 byte(s) for 0.08% of 12.86 seconds
+
+index % time    self  children    called     name
+                                                 <spontaneous>
+[1]    100.0    0.00   12.86                 main [1]
+                2.46   10.34     200/200         life_step_rows [2]
+                0.01    0.02       1/1           life_load [4]
+                0.03    0.00       1/1           life_write [5]
+                0.00    0.00     200/200         life_step [7]
+                0.00    0.00       2/2           grid_free [9]
+                0.00    0.00       1/2           grid_alloc [8]
+-----------------------------------------------
+                2.46   10.34     200/200         main [1]
+[2]     99.5    2.46   10.34     200         life_step_rows [2]
+               10.34    0.00 800000000/800000000     life_neighbours [3]
+-----------------------------------------------
+               10.34    0.00 800000000/800000000     life_step_rows [2]
+[3]     80.4   10.34    0.00 800000000         life_neighbours [3]
+-----------------------------------------------
+                0.01    0.02       1/1           main [1]
+[4]      0.2    0.01    0.02       1         life_load [4]
+                0.02    0.00 2401402/2401402     read_value [6]
+                0.00    0.00       1/2           grid_alloc [8]
+-----------------------------------------------
+                0.03    0.00       1/1           main [1]
+[5]      0.2    0.03    0.00       1         life_write [5]
+-----------------------------------------------
+                0.02    0.00 2401402/2401402     life_load [4]
+[6]      0.2    0.02    0.00 2401402         read_value [6]
+-----------------------------------------------
+                0.00    0.00     200/200         main [1]
+[7]      0.0    0.00    0.00     200         life_step [7]
+-----------------------------------------------
+                0.00    0.00       1/2           main [1]
+                0.00    0.00       1/2           life_load [4]
+[8]      0.0    0.00    0.00       2         grid_alloc [8]
+-----------------------------------------------
+                0.00    0.00       2/2           main [1]
+[9]      0.0    0.00    0.00       2         grid_free [9]
+-----------------------------------------------
+
+Index by function name
+
+   [8] grid_alloc              [3] life_neighbours         [5] life_write
+   [9] grid_free               [7] life_step               [6] read_value
+   [4] life_load               [2] life_step_rows
