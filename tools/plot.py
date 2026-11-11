@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 # plot.py - Draws the benchmark charts from a bench.py CSV with matplotlib.
 #
-# Usage: plot.py bench.csv [--out DIR]   (default DIR: plots/ next to the CSV)
+# Usage: plot.py bench.csv [--out DIR] [--lang en|pt] [--prefix NAME]
+# (default DIR: plots/ next to the CSV; default language: en)
+#
+# --lang pt switches every title, label and legend entry to Portuguese and
+# uses a decimal comma on numeric tick labels. --prefix is prepended to the
+# file names (for example "A_" gives A_speedup.pdf) so that the figures of
+# several environments can share one directory.
 #
 # Writes PDF (for LaTeX) and PNG versions of four charts: speedup.* (speedup
 # vs threads per grid size, with the ideal line up to the physical core count,
@@ -30,6 +36,63 @@ except ImportError:
 
 CACHE_COLORS = {"L1d": "tab:green", "L2": "tab:orange", "L3": "tab:red"}
 
+TEXT = {
+    "en": {
+        "physical": "physical cores (%d)",
+        "beyond": "beyond physical cores (SMT / oversubscription)",
+        "threads": "threads",
+        "ideal": "ideal",
+        "speedup_y": "speedup = T_seq / T_par",
+        "speedup_t": "Speedup vs threads",
+        "eff_y": "efficiency = speedup / threads",
+        "eff_t": "Parallel efficiency vs threads",
+        "time_y": "time (s), dotted = sequential",
+        "time_t": "Execution time vs threads",
+        "ws_x": "working set 2*L*C bytes (two grids)",
+        "ns_y": "ns per cell-generation",
+        "cache_t": "Cache effects: time per cell-generation vs working set",
+        "seq": "sequential",
+        "par": "parallel, %d threads",
+        "par_phys": " (= physical cores)",
+    },
+    "pt": {
+        "physical": "Núcleos físicos (%d)",
+        "beyond": "Além dos núcleos físicos (SMT)",
+        "threads": "Threads",
+        "ideal": "Ideal",
+        "speedup_y": "Speedup em relação ao sequencial",
+        "speedup_t": "Speedup em função do número de threads",
+        "eff_y": "Eficiência (speedup / threads)",
+        "eff_t": "Eficiência paralela em função do número de threads",
+        "time_y": "Tempo (s); pontilhado = sequencial",
+        "time_t": "Tempo de execução em função do número de threads",
+        "ws_x": "Conjunto de trabalho (2·L·C bytes)",
+        "ns_y": "ns por célula-geração",
+        "cache_t": "Efeitos de cache: tempo por célula-geração",
+        "seq": "Sequencial",
+        "par": "Paralelo, %d threads",
+        "par_phys": " (= núcleos físicos)",
+    },
+}
+
+LANG = "en"
+PREFIX = ""
+
+
+def tr(key):
+    return TEXT[LANG][key]
+
+
+def comma(text):
+    return text.replace(".", ",") if LANG == "pt" else text
+
+
+def decimal_axis(axis):
+    if LANG == "pt":
+        axis.set_major_formatter(matplotlib.ticker.FuncFormatter(
+            lambda v, _pos: comma("%g" % v)))
+        axis.set_minor_formatter(matplotlib.ticker.NullFormatter())
+
 
 def load(path):
     rows = []
@@ -48,11 +111,12 @@ def num(r, key):
 def human(n):
     for unit, size in (("GiB", 1 << 30), ("MiB", 1 << 20), ("KiB", 1 << 10)):
         if n >= size:
-            return ("%g %s" % (n / size, unit))
+            return comma("%g %s" % (n / size, unit))
     return "%d B" % n
 
 
 def save(fig, out, name):
+    name = PREFIX + name
     for ext in ("pdf", "png"):
         fig.savefig(os.path.join(out, "%s.%s" % (name, ext)), dpi=150,
                     bbox_inches="tight")
@@ -68,11 +132,11 @@ def thread_axis(ax, threads, physical):
     ax.minorticks_off()
     hi = max(max(threads), physical)
     ax.axvline(physical, color="black", linestyle="--", linewidth=1,
-               label="physical cores (%d)" % physical)
+               label=tr("physical") % physical)
     if hi > physical:
         ax.axvspan(physical, hi * 1.1, color="grey", alpha=0.18,
-                   label="beyond physical cores (SMT / oversubscription)")
-    ax.set_xlabel("threads")
+                   label=tr("beyond"))
+    ax.set_xlabel(tr("threads"))
     ax.grid(True, which="both", alpha=0.3)
 
 
@@ -101,10 +165,11 @@ def chart_speedup(rows, sizes, threads, physical, out):
         x, y = series(rows, size, "speedup")
         ax.plot(x, y, marker="o", label=label(rows, size))
     ideal = [t for t in threads if t <= physical]
-    ax.plot(ideal, ideal, color="black", linestyle=":", label="ideal")
+    ax.plot(ideal, ideal, color="black", linestyle=":", label=tr("ideal"))
     thread_axis(ax, threads, physical)
-    ax.set_ylabel("speedup = T_seq / T_par")
-    ax.set_title("Speedup vs threads")
+    ax.set_ylabel(tr("speedup_y"))
+    ax.set_title(tr("speedup_t"))
+    decimal_axis(ax.yaxis)
     ax.legend(fontsize=7, loc="upper left")
     save(fig, out, "speedup")
 
@@ -114,11 +179,12 @@ def chart_efficiency(rows, sizes, threads, physical, out):
     for size in sizes:
         x, y = series(rows, size, "efficiency")
         ax.plot(x, y, marker="o", label=label(rows, size))
-    ax.axhline(1.0, color="black", linestyle=":", label="ideal")
+    ax.axhline(1.0, color="black", linestyle=":", label=tr("ideal"))
     thread_axis(ax, threads, physical)
-    ax.set_ylabel("efficiency = speedup / threads")
+    ax.set_ylabel(tr("eff_y"))
     ax.set_ylim(bottom=0)
-    ax.set_title("Parallel efficiency vs threads")
+    ax.set_title(tr("eff_t"))
+    decimal_axis(ax.yaxis)
     ax.legend(fontsize=7, loc="upper right")
     save(fig, out, "efficiency")
 
@@ -135,9 +201,10 @@ def chart_time(rows, sizes, threads, physical, out):
                        color=ax.lines[-1].get_color())
     thread_axis(ax, threads, physical)
     ax.set_yscale("log")
-    ax.set_ylabel("time (s), dotted = sequential")
-    ax.set_title("Execution time vs threads")
-    ax.legend(fontsize=7, loc="best")
+    ax.set_ylabel(tr("time_y"))
+    ax.set_title(tr("time_t"))
+    decimal_axis(ax.yaxis)
+    ax.legend(fontsize=7, loc="upper left", bbox_to_anchor=(1.01, 1.0))
     save(fig, out, "time")
 
 
@@ -150,14 +217,14 @@ def chart_cache(rows, physical, out):
     pick = physical if physical in par_threads else max(
         (t for t in par_threads if t <= physical), default=None)
     ax.plot([p[0] for p in seq], [p[1] for p in seq], marker="o",
-            label="sequential")
+            label=tr("seq"))
     if pick is not None:
         par = sorted((int(r["working_set_bytes"]), num(r, "ns_per_cell_gen"))
                      for r in rows if r["program"] == "par"
                      and int(r["threads"]) == pick)
         ax.plot([p[0] for p in par], [p[1] for p in par], marker="s",
-                label="parallel, %d threads%s" % (
-                    pick, " (= physical cores)" if pick == physical else ""))
+                label=tr("par") % pick + (
+                    tr("par_phys") if pick == physical else ""))
     first = rows[0]
     for name, key in (("L1d", "l1d_bytes"), ("L2", "l2_bytes"),
                       ("L3", "l3_bytes")):
@@ -168,10 +235,11 @@ def chart_cache(rows, physical, out):
     ax.set_xscale("log")
     ax.set_yscale("log")
     for axis_fmt in (ax.yaxis.set_major_formatter, ax.yaxis.set_minor_formatter):
-        axis_fmt(matplotlib.ticker.FormatStrFormatter("%g"))
-    ax.set_xlabel("working set 2*L*C bytes (two grids)")
-    ax.set_ylabel("ns per cell-generation")
-    ax.set_title("Cache effects: time per cell-generation vs working set")
+        axis_fmt(matplotlib.ticker.FuncFormatter(
+            lambda v, _pos: comma("%g" % v)))
+    ax.set_xlabel(tr("ws_x"))
+    ax.set_ylabel(tr("ns_y"))
+    ax.set_title(tr("cache_t"))
     ax.grid(True, which="both", alpha=0.3)
     ax.legend(fontsize=7, loc="best")
     save(fig, out, "cache")
@@ -184,7 +252,14 @@ def main():
     p.add_argument("csv", help="bench.csv written by bench.py")
     p.add_argument("--out", help="output directory (default: plots/ next to "
                    "the CSV)")
+    p.add_argument("--lang", choices=sorted(TEXT), default="en",
+                   help="language of titles, labels and legends")
+    p.add_argument("--prefix", default="", help="prefix for the output file "
+                   "names")
     args = p.parse_args()
+    global LANG, PREFIX
+    LANG = args.lang
+    PREFIX = args.prefix
     rows = load(args.csv)
     out = args.out or os.path.join(os.path.dirname(os.path.abspath(args.csv)),
                                    "plots")

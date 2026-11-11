@@ -1,7 +1,7 @@
 # Makefile - Builds the Game of Life programs and runs the test suite.
 #
 # Targets: all (default, builds life_seq and life_par), life_seq, life_par,
-# life_seq_pg, profile, test, tsan, bench, bench-quick, clean.
+# life_seq_pg, profile, test, tsan, bench, bench-quick, report-data, dist, clean.
 # Binaries are placed in the project root. Warnings are treated as errors.
 # test runs the suite for life_seq and life_par, then every valid input through
 # life_par with several thread counts. tsan builds life_par_tsan (objects in
@@ -16,6 +16,10 @@
 # bench runs tools/run_bench.sh (build, tests, full benchmark, plots) and
 # bench-quick runs a short benchmark with tools/bench.py --quick followed by
 # tools/plot.py; both write into results/<hostname>/, which clean never removes.
+# report-data runs tools/report_data.py, which turns the result folders listed in
+# report/environments.txt into the LaTeX tables, macros and figures of the report.
+# dist writes game-of-life-pthreads.tar.gz with src/, Makefile, README.md, tests/
+# and tools/ under one top-level directory (no build outputs, results or report).
 
 CC      := gcc
 CFLAGS  := -std=c11 -O3 -Wall -Wextra -Wpedantic -Werror -pthread
@@ -86,7 +90,16 @@ bench-quick: life_seq life_par
 	python3 tools/bench.py --quick
 	python3 tools/plot.py results/$$(hostname | cut -d. -f1)/bench.csv
 
+report-data:
+	python3 tools/report_data.py
+
+DIST_NAME := game-of-life-pthreads
+
+dist:
+	rm -f $(DIST_NAME).tar.gz
+	tar --transform 's,^,$(DIST_NAME)/,' --exclude='__pycache__' -czf $(DIST_NAME).tar.gz src Makefile README.md tests tools
+
 clean:
 	rm -rf build life_seq life_par life_par_tsan life_seq_pg gmon.out
 
-.PHONY: all test tsan clean profile bench bench-quick
+.PHONY: all test tsan clean profile bench bench-quick report-data dist

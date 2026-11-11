@@ -1,0 +1,357 @@
+% main.tex - Technical report (Portuguese) on the Pthreads parallelisation of
+% Conway's Game of Life. Every number of the benchmarks comes from the files
+% written by tools/report_data.py into generated/ (macros_*.tex, tab_*.tex) and
+% from the PDF charts in figures/; run "make report-data" before compiling with
+% "pdflatex main.tex" (twice, for the cross references). Results of an
+% environment that has no data yet are replaced by a marked placeholder box
+% (\pendente) and by "--" (\pendenteval), so the document always compiles.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[brazil]{babel}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{icomma}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{listings}
+\usepackage[hidelinks,unicode]{hyperref}
+
+\hypersetup{pdftitle={Paralelização do Jogo da Vida de Conway com Pthreads},
+  pdfauthor={Paulo Felipe Santos da Silva; Vinícius de Souza Oliveira}}
+
+\lstset{language=C, basicstyle=\ttfamily\small, frame=single,
+  columns=fullflexible, keepspaces=true, breaklines=true, captionpos=b,
+  xleftmargin=1em, xrightmargin=1em}
+
+\newcommand{\pendenteval}{\textcolor{red}{\textbf{--}}}
+\newcommand{\pendente}[1]{\par\medskip\noindent\fcolorbox{red!60!black}{yellow!20}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\textbf{Dados do ambiente B pendentes.} #1}}\par\medskip}
+\newcommand{\ev}[2]{\csname env#1#2\endcsname}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\newcommand{\figuraamb}[3]{\begin{figure}[htbp]\centering
+\IfFileExists{figures/#1_#2.pdf}{\includegraphics[width=0.88\linewidth]{figures/#1_#2.pdf}}{\pendente{Figura pendente: #3}}
+\caption{#3}\label{fig:#1-#2}\end{figure}}
+
+\InputIfFileExists{generated/macros_A}{}{\PackageError{main}{generated/macros_A.tex is missing; run make report-data}{}}
+\InputIfFileExists{generated/macros_B}{}{\PackageError{main}{generated/macros_B.tex is missing; run make report-data}{}}
+\InputIfFileExists{generated/macros_gprof}{}{\PackageError{main}{generated/macros_gprof.tex is missing; run make report-data}{}}
+
+\newcommand{\resultadosamb}[1]{O ambiente #1 é o \ev{#1}{modelo} (máquina \ev{#1}{host}), com \ev{#1}{nucleos} núcleos físicos, \ev{#1}{logicos} CPUs lógicas (SMT: \ev{#1}{smt}), L1d de \ev{#1}{lum} e L2 de \ev{#1}{ldois} por núcleo e L3 de \ev{#1}{ltres}. Foram medidos os tamanhos \ev{#1}{tamlista} células, com número de threads igual a \ev{#1}{threads} e \ev{#1}{reps} repetições por ponto; cada execução realiza cerca de \ev{#1}{trabalho} células-geração. A Tabela~\ref{tab:#1} reúne os tempos do laço de gerações, os desvios padrão, o tempo por célula-geração, o speedup $S_p$ e a eficiência $E_p$.
+
+\input{generated/tab_#1}
+
+O maior speedup obtido com $p$ até o número de núcleos físicos foi \ev{#1}{melhorS}, com \ev{#1}{melhorT} threads para a matriz \ev{#1}{melhorTam}. Com $p=\ev{#1}{nucleos}$ (todos os núcleos físicos), a matriz \ev{#1}{tamPeq} alcançou $S_p=\ev{#1}{sFisPeq}$ ($E_p=\ev{#1}{ePeq}\,\%$) e a matriz \ev{#1}{tamGrande} alcançou $S_p=\ev{#1}{sFisGrande}$ ($E_p=\ev{#1}{eGrande}\,\%$). Entre todos os tamanhos medidos, o speedup com $p=\ev{#1}{nucleos}$ variou de \ev{#1}{sFisMin} (matriz \ev{#1}{sFisMinTam}) a \ev{#1}{sFisMax} (matriz \ev{#1}{sFisMaxTam}).
+
+As linhas com $p=1$ medem o custo do código paralelo sem concorrência (barreira com um único participante e ponteiros locais): valores de $S_1$ próximos de $1{,}00$ indicam que essa infraestrutura custa pouco em relação ao laço de gerações. Eficiências abaixo de $100\,\%$ com $p>1$ são esperadas, pois cada geração termina em uma barreira, as células das bordas das faixas e das colunas extremas usam a rotina escalar e os núcleos compartilham níveis de cache e a memória principal; estas medidas não separam essas causas e por isso a discussão é feita em termos de compatibilidade com cada uma delas. Desvios padrão grandes em relação à mediana indicam variabilidade entre repetições; com poucas repetições, a mediana é preferível à média, e diferenças pequenas entre pontos vizinhos devem ser lidas com cautela. \ev{#1}{smtTexto}
+
+As Figuras~\ref{fig:#1-speedup}, \ref{fig:#1-efficiency} e \ref{fig:#1-time} mostram o mesmo conjunto de dados graficamente. A reta tracejada vertical marca o número de núcleos físicos e a região sombreada, quando existe, contém os pontos além deles.
+
+\figuraamb{#1}{speedup}{Ambiente #1: speedup em relação ao programa sequencial, por tamanho de matriz.}
+\figuraamb{#1}{efficiency}{Ambiente #1: eficiência paralela (speedup dividido pelo número de threads); a região sombreada, quando presente, está além dos núcleos físicos.}
+\figuraamb{#1}{time}{Ambiente #1: tempo do laço de gerações em função do número de threads (escala logarítmica); as linhas pontilhadas são os tempos sequenciais.}
+}
+
+\newcommand{\cacheamb}[1]{A Tabela~\ref{tab:cache#1} e a Figura~\ref{fig:#1-cache} relacionam o tempo por célula-geração ao conjunto de trabalho. No programa sequencial, esse tempo é \ev{#1}{nsSeqPeq}\,ns para a matriz \ev{#1}{tamPeq} e \ev{#1}{nsSeqGrande}\,ns para a matriz \ev{#1}{tamGrande} (mínimo de \ev{#1}{nsSeqMin} e máximo de \ev{#1}{nsSeqMax}\,ns ao longo de todos os tamanhos); com $p=\ev{#1}{nucleos}$ threads, os valores ficam entre \ev{#1}{nsParMin} e \ev{#1}{nsParMax}\,ns. No maior tamanho, a taxa mínima de dados implícita é de \ev{#1}{bandaGrande}\,GB/s nos \ev{#1}{nucleos} núcleos físicos.
+
+\input{generated/tab_cache_#1}
+
+\figuraamb{#1}{cache}{Ambiente #1: tempo por célula-geração em função do conjunto de trabalho, com os tamanhos de L1d, L2 e L3 marcados.}
+
+Três fatores podem atuar ao mesmo tempo, e estas medidas não os separam. O primeiro é o nível de cache em que as duas grades cabem; o maior tamanho medido, \ev{#1}{tamGrande}, está no nível \ev{#1}{nivelGrande}. O segundo é o custo por linha: em matrizes com poucas colunas, o laço vetorizado executa poucas iterações por linha e as duas colunas extremas são calculadas pela rotina escalar, de modo que esse custo fixo pesa mais por célula. O terceiro é a barreira: no sequencial, uma geração da matriz \ev{#1}{tamPeq} dura \ev{#1}{tGerPeq}\,$\mu$s e a da matriz \ev{#1}{tamGrande} dura \ev{#1}{tGerGrande}\,$\mu$s; quanto mais curta a geração, maior a fração ocupada pela sincronização, que não foi medida isoladamente.
+
+\ev{#1}{cacheTexto}
+
+No programa paralelo, cada thread percorre apenas cerca de $1/p$ das linhas; essa faixa pode caber em uma cache privada (L2 de \ev{#1}{ldois}) mesmo quando a matriz completa não cabe, o que pode favorecer o speedup em relação ao esperado para o mesmo número de núcleos. Como aqui $p$ não excede os núcleos físicos, um eventual ganho desse tipo seria efeito de cache e não de \textit{hyper-threading}. Quando o conjunto de trabalho excede a L3 (\ev{#1}{ltres}), todos os núcleos passam a buscar os dados na memória principal pelo mesmo barramento, e a largura de banda compartilhada limita o speedup por núcleo.
+}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{1cm}
+{\Large Universidade Federal de São João del-Rei --- UFSJ\par}
+\vspace{0.4cm}
+{\large Computação Paralela --- 2026/2\par}
+\vspace{1.2cm}
+{\large Professor Rafael Sachetto Oliveira\par}
+\vspace{2.5cm}
+{\Huge\bfseries Paralelização do Jogo da Vida de Conway com Pthreads\par}
+\vspace{0.8cm}
+{\Large Trabalho Prático 2\par}
+\vspace{2.5cm}
+{\large Paulo Felipe Santos da Silva\par}
+{\large Vinícius de Souza Oliveira\par}
+\vfill
+{\large São João del-Rei\par}
+{\large Novembro de 2026\par}
+\end{titlepage}
+
+\begin{abstract}
+Este trabalho apresenta a paralelização do Jogo da Vida de Conway, em C com Pthreads, por decomposição de domínio em faixas de linhas, com uma barreira por geração e troca local dos ponteiros das grades. O perfil do programa sequencial original, obtido com \texttt{gprof}, mostrou \gprofNeighPct\,\% do tempo amostrado na função \code{life\_neighbours} (\gprofNeighCalls{} chamadas); a reescrita do laço interno em uma forma que o compilador vetoriza reduziu o tempo por célula-geração de \histNsOrig{} para \histNsOpt\,ns no perfil de entrada, cerca de \histGanho{} vezes menos. O speedup e a eficiência são calculados em relação ao tempo do laço de gerações do programa sequencial e apenas para números de threads até a quantidade de núcleos físicos; threads de hardware (SMT) aparecem somente em região separada e rotulada. No ambiente A (\envAmodelo, \envAnucleos{} núcleos físicos), o maior speedup foi \envAmelhorS{} com \envAmelhorT{} threads para a matriz \envAmelhorTam; no ambiente B (\envBmodelo), o maior speedup foi \envBmelhorS{} com \envBmelhorT{} threads para a matriz \envBmelhorTam. Discutimos também o efeito da hierarquia de cache e a lei de Amdahl para o programa completo, cuja leitura e escrita de arquivos não foram paralelizadas.
+\ifnum\envBpresente=0
+\pendente{Os resultados do ambiente B ainda não estão incluídos nesta versão; os valores marcados com ``--'' serão preenchidos automaticamente quando a pasta de resultados for registrada.}
+\fi
+\end{abstract}
+
+\newpage
+\tableofcontents
+\newpage
+
+\section{Objetivo e organização da solução}
+\label{sec:objetivo}
+
+O objetivo é simular o Jogo da Vida de Conway por um número dado de gerações em um mundo limitado de $L\times C$ células, usando Pthreads para dividir o trabalho de cada geração entre threads, conforme o enunciado do trabalho. O mundo é limitado: células fora da matriz são sempre mortas e não há continuidade entre bordas opostas. Uma célula viva com menos de duas ou mais de três vizinhas vivas morre, com duas ou três sobrevive, e uma célula morta com exatamente três vizinhas vivas nasce.
+
+A entrada contém, em tokens separados por espaço, o número de gerações, $L$ e $C$, o número $N$ de células vivas e $N$ pares $X\,Y$ (linha e coluna, a partir de zero). A saída, na saída padrão, tem o mesmo formato, com as células vivas finais em ordem de linha e coluna, o que permite comparar saídas com \texttt{diff}. Entradas inválidas (valores negativos, coordenadas fora da matriz, arquivo truncado, símbolos não numéricos ou dados extras) produzem mensagem em \texttt{stderr} e código de saída diferente de zero.
+
+O código está dividido em quatro arquivos: \code{life.c} e \code{life.h} (matriz, leitura validada, regras, escrita), \code{life\_seq.c} (programa sequencial) e \code{life\_par.c} (programa Pthreads). Os dois programas compartilham a mesma função de atualização por faixa de linhas, \code{life\_step\_rows}, de modo que a diferença de desempenho vem apenas da organização paralela. São usadas duas matrizes de bytes, uma da geração atual e outra da próxima, trocadas a cada geração. Os programas são compilados com \texttt{gcc -std=c11 -O3 -Wall -Wextra -Wpedantic -Werror -pthread}.
+
+A correção é verificada de quatro formas. O comando \texttt{make test} executa um conjunto de casos (planador, piscador, bloco, bordas, geração zero, entradas inválidas) para o sequencial e para o paralelo com $T\in\{1,2,3,4,8\}$ threads. Durante o desenvolvimento do núcleo otimizado, foram feitas mais de 780 comparações entre a saída dele e a do núcleo original. O comando \texttt{make tsan} executa o programa paralelo com ThreadSanitizer e o Helgrind do Valgrind foi usado como segunda verificação de corridas de dados; nenhuma corrida foi relatada. Por fim, em todas as medições o benchmark compara a saída paralela com a sequencial por soma SHA-256 e aborta se forem diferentes.
+
+A Seção~\ref{sec:perfil} apresenta o perfil sequencial, a Seção~\ref{sec:oportunidades} as oportunidades de paralelização, a Seção~\ref{sec:impl} a implementação com Pthreads, a Seção~\ref{sec:metodo} a metodologia, as Seções~\ref{sec:resA} e~\ref{sec:resB} os resultados de cada ambiente, a Seção~\ref{sec:cache} a análise dos efeitos de cache, a Seção~\ref{sec:comp} a comparação entre ambientes, a Seção~\ref{sec:repro} como reproduzir e a Seção~\ref{sec:conclusao} as conclusões.
+
+\section{Perfil de desempenho sequencial}
+\label{sec:perfil}
+
+\subsection{Perfil do código original}
+
+O perfil foi obtido com GNU \texttt{gprof} no ambiente A, com o comando \texttt{make profile}. A entrada é gerada por \texttt{tools/gen\_input.py} (matriz de $2000\times 2000$ células, densidade $0{,}3$, 200 gerações, semente 42). O executável de perfil é compilado com \texttt{-pg} e \texttt{-fno-inline}; sem essa última opção o compilador incorporaria \code{life\_neighbours} em \code{life\_step\_rows} e o \texttt{gprof} não conseguiria atribuir tempo a cada uma. A instrumentação e a ausência de \textit{inlining} aumentam o tempo de parede, portanto somente as proporções do perfil são usadas, não os segundos absolutos. O perfil original foi obtido com \texttt{-O2} e o perfil do núcleo otimizado, com \texttt{-O3}.
+
+A versão original calculava cada célula chamando \code{life\_neighbours}, que verifica limites e percorre até nove posições. A Tabela~\ref{tab:gprof} mostra, na coluna ``Original'', que essa função concentrou \gprofNeighPct\,\% do tempo amostrado, com \gprofNeighCalls{} chamadas (uma por célula e geração), e que \code{life\_step\_rows} ficou com \gprofStepPct\,\%. Leitura, análise da entrada e escrita somaram apenas \gprofIOPct\,\%. Como cada célula da geração seguinte depende só da geração atual, o laço de gerações era o candidato claro à paralelização, e a chamada por célula era o ponto a otimizar antes dela.
+
+\input{generated/tab_gprof}
+
+\subsection{Otimização do núcleo}
+
+Como uma versão sequencial lenta tornaria o speedup artificialmente alto, o laço interno foi reescrito antes das medições paralelas. Para as células interiores, \code{life\_step\_rows} usa três ponteiros de linha (acima, atual, abaixo), soma as oito vizinhas em uma expressão independente por célula e aplica a regra sem desvios:
+
+\begin{lstlisting}
+for (size_t c = 1; c + 1 < cols; c++) {
+    unsigned char n = up[c-1] + up[c] + up[c+1]
+                    + mid[c-1] + mid[c+1]
+                    + down[c-1] + down[c] + down[c+1];
+    out[c] = (n == 3) | ((n == 2) & mid[c]);
+}
+\end{lstlisting}
+
+Sem dependência entre iterações e sem desvios, o GCC com \texttt{-O3} vetoriza o laço com instruções SSE de 16 bytes, isto é, 16 células por instrução. A primeira e a última linha da matriz, a primeira e a última coluna e matrizes com menos de três colunas continuam usando a rotina com verificação de limites; ambos os caminhos produzem resultados idênticos, o que foi verificado pelas comparações citadas na Seção~\ref{sec:objetivo}. No perfil de entrada, o laço de gerações passou de \histLoopOrig\,s (\histNsOrig\,ns por célula-geração) para \histLoopOpt\,s (\histNsOpt\,ns por célula-geração), cerca de \histGanho{} vezes mais rápido.
+
+\subsection{Perfil após a otimização}
+
+A coluna ``Otimizado'' da Tabela~\ref{tab:gprof} mostra o novo perfil: \code{life\_step\_rows} concentra \gprofOptStepPct\,\%, e \code{life\_neighbours} caiu para \gprofOptNeighPct\,\% com \gprofOptNeighCalls{} chamadas, todas em células de borda. O tempo total amostrado caiu de \gprofOrigTotal{} para \gprofOptTotal\,s. A parte de entrada e saída (\code{life\_write}, \code{read\_value}, \code{life\_load}) passou a \gprofOptIOPct\,\% das amostras. A resolução é grosseira (cada amostra vale 0,01\,s e há poucas amostras), de modo que as parcelas pequenas têm incerteza relativa alta.
+
+Há duas consequências para a avaliação paralela. A primeira é de lei de Amdahl: no programa completo, o tempo de parede foi de \histWallOpt\,s, dos quais \histLoopOpt\,s correspondem ao laço de gerações, ou seja, a fração paralelizável é $f\approx\histFrac\,\%$. Com $S(p)=1/\bigl((1-f)+f/p\bigr)$, o speedup do programa inteiro seria limitado a $1/(1-f)\approx\histAmdahl$ mesmo com infinitos núcleos, porque a leitura e a escrita permanecem sequenciais. Por isso o benchmark mede apenas o laço de gerações, a parte paralelizada, e todo speedup deste relatório se refere a ele e não ao programa completo. A segunda consequência é que, com o laço cerca de \histGanho{} vezes mais rápido, cada geração move poucos bytes por nanossegundo e passa a depender mais da hierarquia de memória, o que motiva a análise da Seção~\ref{sec:cache}.
+
+\section{Identificação das oportunidades de paralelização}
+\label{sec:oportunidades}
+
+\paragraph{Onde há paralelismo.} Em uma geração, a célula $(r,c)$ da próxima matriz depende somente das nove posições vizinhas da matriz atual. Logo, as células de uma mesma geração são independentes entre si e podem ser calculadas em qualquer ordem e por threads diferentes. A dependência existe entre gerações: a geração $g+1$ só pode começar a ser lida depois que a geração $g$ estiver completamente escrita. O paralelismo é, portanto, de dados dentro de cada geração, com sincronização entre gerações.
+
+\paragraph{Escolha da decomposição.} A matriz é guardada em ordem de linhas em um único vetor. Dividi-la em $T$ faixas contíguas de linhas tem as seguintes vantagens sobre faixas de colunas ou blocos bidimensionais. Cada faixa ocupa uma região contígua da memória, o que preserva a localidade espacial e o laço vetorizado ao longo da linha. A troca de dados entre faixas vizinhas se limita a duas linhas ($2C$ bytes, independente de $T$), ao passo que faixas de colunas teriam acessos com passo $C$ e blocos teriam bordas nas duas direções. O custo por célula é praticamente uniforme (regra sem desvios), de modo que uma divisão estática em faixas que diferem em no máximo uma linha equilibra a carga sem escalonamento dinâmico. O limite natural é o número de linhas: $T$ é reduzido a $L$ quando excede o número de linhas.
+
+\paragraph{Linhas de borda.} A primeira linha de cada faixa lê a última linha da faixa anterior, e a última linha lê a primeira da seguinte. Essas leituras são sempre da geração atual, que ninguém está escrevendo naquele instante, portanto não exigem exclusão mútua nem cópia de linhas fantasma, apenas a garantia de que a geração anterior terminou.
+
+\paragraph{Desafios de sincronização.} Com duas matrizes (atual e próxima), todas as threads leem a atual e cada uma escreve linhas distintas da próxima, de modo que dentro de uma geração não há leitura e escrita concorrentes na mesma posição. Entre gerações são necessárias duas garantias: nenhuma thread começa a ler a nova matriz atual antes de todas terem escrito suas faixas, e nenhuma thread sobrescreve a matriz antiga antes de todas terem terminado de lê-la. Uma única barreira ao final de cada geração fornece as duas: depois dela, todos os acessos à geração $g$ terminaram e todas as escritas da geração $g+1$ estão visíveis. Os demais custos são (i) o próprio custo da barreira, que pesa mais quando a geração é curta, isto é, em matrizes pequenas ou com muitas threads; (ii) a espera pela thread mais lenta em cada barreira, causada por perturbações do sistema operacional; (iii) a possibilidade de \textit{false sharing} nas poucas linhas de cache em que duas faixas se encontram, desprezível em matrizes grandes e não medida separadamente neste trabalho; e (iv) o compartilhamento da cache L3 e da largura de banda da memória, que limita a escalabilidade quando o conjunto de trabalho não cabe nas caches.
+
+\section{Implementação com Pthreads}
+\label{sec:impl}
+
+O programa paralelo, \code{life\_par}, recebe o arquivo de entrada e, opcionalmente, o número de threads $T$ (inteiro de 1 a 4096; por padrão, o número de CPUs online). As threads são criadas uma única vez, executam todas as gerações sobre a sua faixa de linhas e são aguardadas com \code{pthread\_join}. A função principal calcula as faixas (cada uma com $\lfloor L/T\rfloor$ ou $\lfloor L/T\rfloor+1$ linhas), cria as threads e depois libera um portão de partida.
+
+\subsection{Estruturas de dados compartilhadas}
+
+A Tabela~\ref{tab:estruturas} resume as estruturas, quem as escreve e lê e como o acesso é protegido.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{p{3.2cm}p{3.6cm}p{3.0cm}p{4.2cm}}
+\toprule
+Estrutura & Escrita por & Lida por & Proteção \\
+\midrule
+Matrizes \code{a} e \code{b} (bytes) & Cada thread, nas linhas da sua faixa da matriz ``próxima'' & Todas as threads (três linhas por linha calculada) & Faixas disjuntas e uma barreira por geração \\
+\code{barrier} & Todas (chegada) & Todas & Primitiva \code{pthread\_barrier\_t} \\
+\code{lock}, \code{cond}, \code{state} (portão) & Thread principal, uma vez & Todas as workers & Mutex e variável de condição \\
+\code{n\_gen}, ponteiros \code{a} e \code{b} & Thread principal, antes de abrir o portão & Todas as workers & Visibilidade garantida pelo mutex do portão \\
+\code{task\_t} (faixa da thread) & Thread principal, antes de criar a thread & Somente a thread dona & Imutável após a criação \\
+Ponteiros locais \code{cur} e \code{next} & Cada thread & A própria thread & Privados (variáveis locais) \\
+\bottomrule
+\end{tabular}
+\caption{Estruturas compartilhadas e privadas do programa paralelo.}
+\label{tab:estruturas}
+\end{table}
+
+\subsection{Laço de trabalho}
+
+O laço de trabalho de cada thread é mostrado na Listagem~\ref{lst:worker}.
+
+\begin{lstlisting}[caption={Função executada por cada thread.},label={lst:worker}]
+static void *worker(void *arg) {
+    task_t *t = arg;
+    shared_t *sh = t->sh;
+
+    pthread_mutex_lock(&sh->lock);
+    while (sh->state == GATE_WAIT)
+        pthread_cond_wait(&sh->cond, &sh->lock);
+    int go = (sh->state == GATE_GO);
+    pthread_mutex_unlock(&sh->lock);
+    if (!go)
+        return NULL;
+
+    grid *cur = sh->a;
+    grid *next = sh->b;
+    for (long long g = 0; g < sh->n_gen; g++) {
+        life_step_rows(cur, next, t->row_begin, t->row_end);
+        pthread_barrier_wait(&sh->barrier);
+        grid *tmp = cur;
+        cur = next;
+        next = tmp;
+    }
+    return NULL;
+}
+\end{lstlisting}
+
+\paragraph{Barreira.} \code{pthread\_barrier\_wait} é chamada uma vez por geração, com $T$ participantes. Pelos argumentos da Seção~\ref{sec:oportunidades}, uma única barreira basta para ordenar escritas e leituras entre gerações.
+
+\paragraph{Troca local de ponteiros.} Cada thread mantém suas próprias variáveis \code{cur} e \code{next} e as troca depois da barreira. Como todas executam a mesma sequência determinística de trocas e começam com os mesmos valores, os ponteiros permanecem equivalentes sem nenhuma região crítica serial; evita-se, assim, que uma thread designada troque os ponteiros compartilhados enquanto as demais esperam. No fim, a paridade de \code{n\_gen} indica qual matriz contém o resultado.
+
+\paragraph{Portão de partida.} As threads aguardam em uma variável de condição até a thread principal abrir o portão. Isso tem duas finalidades: o tempo medido começa quando o portão é aberto, sem incluir a criação das threads, e, se \code{pthread\_create} falhar no meio, a thread principal abre o portão em estado de aborto e as já criadas retornam sem entrar na barreira, evitando um impasse (\textit{deadlock}).
+
+\paragraph{Medição de tempo.} Se a variável de ambiente \code{LIFE\_TIMING} vale 1, ambos os programas imprimem em \texttt{stderr} o tempo de parede (\code{CLOCK\_MONOTONIC}) do laço de gerações: no sequencial, em torno do laço; no paralelo, da abertura do portão até o último \code{pthread\_join}. A leitura e a escrita ficam fora desse intervalo.
+
+\subsection{Núcleo de atualização}
+
+O programa sequencial chama \code{life\_step\_rows} para todas as linhas; o paralelo, para a faixa de cada thread. A função escreve somente nas linhas do intervalo recebido e lê somente da matriz atual, o que torna as chamadas concorrentes em faixas disjuntas seguras. O núcleo das células interiores foi mostrado na Seção~\ref{sec:perfil}.
+
+\section{Metodologia experimental}
+\label{sec:metodo}
+
+\subsection{Ambientes}
+
+O \textbf{ambiente A} é o notebook de Paulo Felipe: \envAmodelo, com \envAnucleos{} núcleos físicos e \envAlogicos{} CPUs lógicas (SMT: \envAsmt), L1d de \envAlum{} e L2 de \envAldois{} por núcleo, L3 de \envAltres{} compartilhada, aproximadamente 4~GB de RAM e Linux. O \textbf{ambiente B} é o notebook de Vinícius de Souza Oliveira:
+\ifnum\envBpresente=1
+\envBmodelo, com \envBnucleos{} núcleos físicos e \envBlogicos{} CPUs lógicas (SMT: \envBsmt), L1d de \envBlum{} e L2 de \envBldois{} por núcleo, L3 de \envBltres{} compartilhada, processador único (portanto sem efeitos NUMA) e 24~GB de RAM.
+\else
+\envBmodelo, que, segundo a especificação do fabricante, tem quatro núcleos físicos com duas threads cada (oito threads de hardware), processador único (portanto sem efeitos NUMA), L3 compartilhada de 8~MiB e 24~GB de RAM; os valores medidos de núcleos e caches serão lidos do arquivo \texttt{machine.txt} do ambiente quando os resultados chegarem.
+\fi
+
+\subsection{Procedimento}
+
+O \texttt{tools/bench.py} detecta a máquina (núcleos físicos como pares únicos de núcleo e soquete em \texttt{lscpu -p}, CPUs lógicas, SMT e tamanhos de L1d, L2 e L3) e, para cada lado $n$ de matriz quadrada, gera uma entrada aleatória com densidade $0{,}3$ e semente fixa. O número de gerações é ajustado de modo que toda execução realize aproximadamente o mesmo número de células-geração, para que os tempos de tamanhos diferentes sejam comparáveis. Os tamanhos, de $128\times128$ a $8192\times8192$ por padrão, foram escolhidos para que o conjunto de trabalho $2\cdot L\cdot C$ bytes (duas matrizes de bytes) percorra, nas duas máquinas, desde a L1d até muito além da L3, cujos tamanhos são lidos da máquina e registrados junto com os resultados. Cada ponto é repetido várias vezes; o relatório usa a mediana e mostra o desvio padrão. O tempo é o do laço de gerações medido por \code{LIFE\_TIMING} (sem leitura e escrita; no paralelo, sem a criação das threads). O programa sequencial \code{life\_seq} é a referência de cada tamanho; \code{life\_par} com $p=1$ também é medido para mostrar o custo do código paralelo.
+
+As execuções com no máximo tantas threads quanto núcleos físicos são fixadas com \texttt{taskset} em uma CPU lógica por núcleo físico, de modo que duas threads nunca dividem o mesmo núcleo. Contagens de threads acima dos núcleos físicos só são executadas quando solicitadas (\texttt{--smt}), são marcadas no arquivo de resultados e aparecem separadas nas figuras e nas tabelas. A saída de cada execução paralela é comparada, por SHA-256, com a do sequencial.
+
+O speedup e a eficiência são
+\[
+S_p=\frac{T_s}{T_p},\qquad E_p=\frac{S_p}{p},\qquad p\le P_{\text{fís}},
+\]
+em que $T_s$ é a mediana do laço no programa sequencial, $T_p$ a mediana com $p$ threads e $P_{\text{fís}}$ o número de núcleos físicos. Pontos com $p>P_{\text{fís}}$ (SMT ou excesso de threads) não entram em nenhuma afirmação de eficiência: aparecem com $^{\dagger}$ e sem valor de $E_p$.
+
+\subsection{Mudanças em relação ao relatório anterior}
+
+No relatório do Trabalho Prático~1 (Crivo de Eratóstenes com MPI), a eficiência do ambiente B foi calculada sobre oito processos em uma máquina de quatro núcleos físicos e oito threads de hardware, e foram observados speedups superlineares; a escolha dessa referência pode ter contribuído para esse resultado. Neste trabalho a referência é sempre o núcleo físico: $p$ não passa de $P_{\text{fís}}$ nas conclusões, as threads são fixadas em núcleos distintos, as threads de hardware extras ficam em região separada e rotulada, e os efeitos de cache são analisados explicitamente na Seção~\ref{sec:cache}.
+
+\section{Resultados no ambiente A}
+\label{sec:resA}
+
+\resultadosamb{A}
+
+\section{Resultados no ambiente B}
+\label{sec:resB}
+
+\ifnum\envBpresente=1
+\resultadosamb{B}
+\else
+\pendente{Esta seção apresentará, para o ambiente B, a descrição da máquina, a tabela de tempos, speedup e eficiência por tamanho de matriz e número de threads, as figuras de speedup, eficiência e tempo e a região de \textit{hyper-threads} (de cinco a oito threads em quatro núcleos físicos) separada e rotulada, sem cálculo de eficiência. Será preenchida automaticamente quando a pasta de resultados do ambiente B for registrada em \texttt{report/environments.txt} e \texttt{make report-data} for executado.}
+\input{generated/tab_B}
+\figuraamb{B}{speedup}{Ambiente B: speedup em relação ao programa sequencial, por tamanho de matriz.}
+\figuraamb{B}{efficiency}{Ambiente B: eficiência paralela (speedup dividido pelo número de threads).}
+\figuraamb{B}{time}{Ambiente B: tempo do laço de gerações em função do número de threads.}
+\fi
+
+\section{Análise dos efeitos de cache}
+\label{sec:cache}
+
+\subsection{Ambiente A}
+
+\cacheamb{A}
+
+\subsection{Ambiente B}
+
+\ifnum\envBpresente=1
+\cacheamb{B}
+\else
+\pendente{Esta subseção apresentará a tabela de efeitos de cache do ambiente B (conjunto de trabalho, nível de cache, ns por célula-geração no sequencial e nos quatro núcleos físicos, taxa mínima de dados) e a figura correspondente, com L1d de 32~KiB e L2 de 256~KiB por núcleo e L3 de 8~MiB compartilhada marcadas. Será discutido se, acima do L3, os quatro núcleos disputam a largura de banda da memória e o speedup por núcleo diminui.}
+\input{generated/tab_cache_B}
+\figuraamb{B}{cache}{Ambiente B: tempo por célula-geração em função do conjunto de trabalho.}
+\fi
+
+\section{Comparação entre os ambientes}
+\label{sec:comp}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{lll}
+\toprule
+ & Ambiente A & Ambiente B \\
+\midrule
+Processador & \envAmodelo & \envBmodelo \\
+Núcleos físicos / CPUs lógicas & \envAnucleos/\envAlogicos & \envBnucleos/\envBlogicos \\
+L3 & \envAltres & \envBltres \\
+Maior speedup com $p\le P_{\text{fís}}$ & \envAmelhorS{} (\envAmelhorT{} threads) & \envBmelhorS{} (\envBmelhorT{} threads) \\
+$S_p$ com $p=P_{\text{fís}}$, maior matriz & \envAsFisGrande & \envBsFisGrande \\
+$E_p$ (\%) com $p=P_{\text{fís}}$, maior matriz & \envAeGrande & \envBeGrande \\
+ns por célula-geração, sequencial, maior matriz & \envAnsSeqGrande & \envBnsSeqGrande \\
+\bottomrule
+\end{tabular}
+\caption{Resumo dos dois ambientes; os valores de cada coluna vêm das tabelas das Seções~\ref{sec:resA} e~\ref{sec:resB}.}
+\label{tab:comparacao}
+\end{table}
+
+\ifnum\envBpresente=1
+A comparação deve considerar que os dois ambientes têm números diferentes de núcleos físicos, tamanhos de cache e frequências, de modo que os tempos absolutos não são comparáveis diretamente; o que se compara é o comportamento do speedup e da eficiência em função de $p$ e do conjunto de trabalho em relação aos níveis de cache de cada máquina. Quando os tamanhos medidos nos dois ambientes coincidem, a diferença de $S_p$ entre eles é compatível com a diferença de número de núcleos físicos, de L3 compartilhada e de largura de banda de memória, mas as medidas não isolam cada fator.
+\else
+\pendente{A comparação A $\times$ B aparecerá aqui: speedup e eficiência em função do número de núcleos físicos, efeito do tamanho da L3 (\envAltres{} contra 8~MiB) e da largura de banda de memória, e comparação do comportamento nas regiões de hyper-threads de B.}
+\fi
+
+\section{Reprodução}
+\label{sec:repro}
+
+Os comandos a seguir, executados na raiz do projeto, reproduzem os resultados.
+
+\begin{lstlisting}[language={}]
+make                      # compila life_seq e life_par
+make test                 # suite de testes (sequencial e paralelo)
+make tsan                 # paralelo com ThreadSanitizer
+make profile              # perfil gprof da versao atual
+tools/run_bench.sh        # benchmark completo e graficos
+tools/run_bench.sh --smt  # inclui a regiao de hyper-threads
+make report-data          # tabelas, macros e figuras do relatorio
+cd report && pdflatex main.tex && pdflatex main.tex
+\end{lstlisting}
+
+{\sloppy A pasta \texttt{results/<máquina>/} produzida por \texttt{tools/run\_bench.sh} contém \texttt{bench.csv} e \texttt{machine.txt}; para incluir um novo ambiente, basta indicar essa pasta em \texttt{report/environments.txt}. O pacote com o código-fonte é gerado por \texttt{make dist} e compila com \texttt{make} ou diretamente com \texttt{gcc -pthread -O2 -o life\_par src/life.c src/life\_par.c}.\par}
+
+\section{Conclusão}
+\label{sec:conclusao}
+
+O perfil sequencial indicou que o cálculo da vizinhança por célula dominava o programa (\gprofNeighPct\,\% do tempo amostrado), e a reescrita do laço interno para uma forma vetorizável reduziu o tempo por célula-geração de \histNsOrig{} para \histNsOpt\,ns. Com isso, a leitura e a escrita passaram a ocupar cerca de metade do tempo do programa completo, de modo que o limite de Amdahl para o programa inteiro é de aproximadamente \histAmdahl; os speedups apresentados referem-se ao laço de gerações.
+
+A decomposição em faixas de linhas com uma única barreira por geração e troca local de ponteiros foi implementada com Pthreads e verificada contra o programa sequencial. No ambiente A (\envAmodelo, \envAnucleos{} núcleos físicos), o maior speedup foi \envAmelhorS{} com \envAmelhorT{} threads, para a matriz \envAmelhorTam; no maior tamanho medido, \envAtamGrande, a eficiência com todos os núcleos físicos foi de \envAeGrande\,\%. A análise de cache mostra que o tempo por célula-geração depende do tamanho da matriz e que o speedup deve ser interpretado junto com o nível de cache em que o conjunto de trabalho se encontra.
+
+Como limitações, a paralelização cobre apenas o laço de gerações, a barreira e o custo por linha pesam mais em matrizes pequenas e as medidas não separam isoladamente barreira, \textit{false sharing} e disputa por memória.
+\ifnum\envBpresente=1
+Os resultados do ambiente B, com núcleos físicos adicionais e região de \textit{hyper-threads} separada, complementam a análise e permitem avaliar a escalabilidade com mais núcleos.
+\else
+\pendente{A conclusão sobre o ambiente B (escalabilidade com quatro núcleos físicos, efeito da L3 compartilhada e região de hyper-threads) será escrita com os dados medidos.}
+\fi
+
+\end{document}

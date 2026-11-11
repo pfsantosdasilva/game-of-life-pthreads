@@ -81,3 +81,31 @@ region of the plots. Grid sizes are chosen around the L1d/L2/L3 sizes read from
 level each two-grid working set fits in. Runs are pinned to one logical CPU per
 physical core with `taskset` unless `--no-pin` is given; `LIFE_TIMING=1` makes both
 programs print the generation-loop time to stderr.
+
+## Report
+
+The technical report is LaTeX source in `report/main.tex` (Portuguese). Every number
+and chart in it is generated from the benchmark results:
+
+```
+make report-data                       # tables, macros and figures from the result folders
+cd report && pdflatex main.tex && pdflatex main.tex
+```
+
+`report/environments.txt` lists one environment per line as `LABEL RESULTS_DIR MODEL NAME`
+(for example `A results/p-550xcj550xcr Intel Celeron 5205U`). To add the second
+computer, copy its `results/<hostname>/` folder into `results/` (it needs `bench.csv` and
+`machine.txt`), replace `CHANGE_ME` in the `B` line with `<hostname>` and run
+`make report-data` again; until then environment B shows marked placeholders. The script
+writes `report/generated/*.tex` and `report/figures/<LABEL>_*.pdf` (Portuguese charts made
+by `tools/plot.py --lang pt`). It needs matplotlib for the figures; `tools/plot.py` also
+accepts `--lang pt|en` and `--prefix NAME` when used on its own.
+
+## Source package
+
+```
+make dist       # writes game-of-life-pthreads.tar.gz (src/, Makefile, README.md, tests/, tools/)
+```
+
+The extracted tree builds with `make` or with plain
+`gcc -pthread -O2 -o life_par src/life.c src/life_par.c`.

@@ -1,4 +1,5 @@
-# .gitignore - Build outputs (objects, binaries, profiling data) kept out of git.
+# .gitignore - Build outputs (objects, binaries, profiling data, source archive,
+# LaTeX auxiliary files) kept out of git.
 build/
 life_seq
 life_par
@@ -7,3 +8,10 @@ life_par_tsan
 *.out
 *_pg
 gmon.out
+*.tar.gz
+report/*.aux
+report/*.log
+report/*.out
+report/*.toc
+report/*.fls
+report/*.fdb_latexmk
