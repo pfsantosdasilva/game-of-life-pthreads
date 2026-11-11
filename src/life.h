@@ -15,7 +15,9 @@
  * - life_neighbours: number of live neighbours (0..8) of a cell.
  * - life_step_rows: compute rows [row_begin, row_end) of the next generation
  *   reading only from cur; threads may call it concurrently on disjoint row
- *   ranges. life_step applies it to the whole grid.
+ *   ranges. Interior cells take a fast row-pointer path and borders the
+ *   bounds-checked life_neighbours; both give identical results. life_step
+ *   applies it to the whole grid.
  */
 #ifndef LIFE_H
 #define LIFE_H

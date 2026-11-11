@@ -6,7 +6,7 @@ world: cells outside the grid are always dead, there is no wrap-around.
 ## Build, run, test
 
 ```
-make            # builds ./life_seq and ./life_par (gcc, -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror)
+make            # builds ./life_seq and ./life_par (gcc, -std=c11 -O3 -Wall -Wextra -Wpedantic -Werror)
 ./life_seq tests/inputs/glider.txt
 ./life_par tests/inputs/glider.txt 4    # 4 threads; omit T to use all online CPUs
 make test       # suite for life_seq and life_par, plus life_par with T = 1 2 3 4 8

@@ -2,6 +2,12 @@
  * life.c - Game of Life core: grid management, validated input parsing,
  * the evolution rules and the output writer.
  *
+ * life_step_rows computes each interior cell from three row pointers (above,
+ * current, below) with an independent per-cell neighbour sum and a branch-free
+ * rule, a loop that gcc -O3 vectorises; the first and last grid rows, the first
+ * and last columns and grids narrower than 3 columns use the bounds-checked
+ * life_neighbours.
+ *
  * Parsing reads whitespace-separated tokens and converts each with strtoll,
  * so non-numeric text, negatives, out-of-range coordinates, truncated files
  * and trailing garbage are all reported with a clear message on stderr.
@@ -161,12 +167,35 @@ int life_neighbours(const grid *g, size_t r, size_t c) {
     return count - GRID_AT(g, r, c);
 }
 
+static void step_edge_cell(const grid *cur, grid *next, size_t r, size_t c) {
+    int n = life_neighbours(cur, r, c);
+    GRID_AT(next, r, c) = (unsigned char)((n == 3) | ((n == 2) & GRID_AT(cur, r, c)));
+}
+
 void life_step_rows(const grid *cur, grid *next, size_t row_begin, size_t row_end) {
+    size_t cols = cur->cols;
+
     for (size_t r = row_begin; r < row_end; r++) {
-        for (size_t c = 0; c < cur->cols; c++) {
-            int n = life_neighbours(cur, r, c);
-            GRID_AT(next, r, c) = (n == 3) || (n == 2 && GRID_AT(cur, r, c));
+        if (r == 0 || r + 1 >= cur->rows || cols < 3) {
+            for (size_t c = 0; c < cols; c++) {
+                step_edge_cell(cur, next, r, c);
+            }
+            continue;
         }
+
+        const unsigned char *restrict up = cur->cells + (r - 1) * cols;
+        const unsigned char *restrict mid = cur->cells + r * cols;
+        const unsigned char *restrict down = cur->cells + (r + 1) * cols;
+        unsigned char *restrict out = next->cells + r * cols;
+
+        step_edge_cell(cur, next, r, 0);
+        for (size_t c = 1; c + 1 < cols; c++) {
+            unsigned char n = (unsigned char)(up[c - 1] + up[c] + up[c + 1] + mid[c - 1] +
+                                              mid[c + 1] + down[c - 1] + down[c] +
+                                              down[c + 1]);
+            out[c] = (unsigned char)((n == 3) | ((n == 2) & mid[c]));
+        }
+        step_edge_cell(cur, next, r, cols - 1);
     }
 }
 

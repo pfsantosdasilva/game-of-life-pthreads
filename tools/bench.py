@@ -72,8 +72,8 @@ def parse_args():
     p.add_argument("--reps", type=int, help="repetitions per measurement, "
                    "median and stddev are reported (default 5, quick 2)")
     p.add_argument("--work", type=float, help="target cell-generations per "
-                   "run, sets the number of generations (default 2e9, quick "
-                   "1e8)")
+                   "run, sets the number of generations (default 2e10, quick "
+                   "1e9)")
     p.add_argument("--min-gens", type=int, default=5,
                    help="lower bound on generations per run (default 5)")
     p.add_argument("--smt", action="store_true",
@@ -90,7 +90,7 @@ def parse_args():
     if args.reps is None:
         args.reps = 2 if args.quick else 5
     if args.work is None:
-        args.work = 1e8 if args.quick else 2e9
+        args.work = 1e9 if args.quick else 2e10
     if args.reps < 1 or args.work <= 0 or args.min_gens < 1:
         p.error("--reps, --work and --min-gens must be positive")
     try:

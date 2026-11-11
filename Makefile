@@ -10,13 +10,15 @@
 # randomisation.
 # life_seq_pg is built with -pg -fno-inline so gprof can attribute time to each
 # function separately; its objects live in build/pg/. profile writes
-# results/gprof_seq.txt from a generated input kept under build/.
+# results/gprof_seq_opt.txt (profile of the optimised kernel) from a generated
+# input kept under build/; results/gprof_seq.txt is the committed profile of the
+# original per-cell kernel and is not regenerated.
 # bench runs tools/run_bench.sh (build, tests, full benchmark, plots) and
 # bench-quick runs a short benchmark with tools/bench.py --quick followed by
 # tools/plot.py; both write into results/<hostname>/, which clean never removes.
 
 CC      := gcc
-CFLAGS  := -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -pthread
+CFLAGS  := -std=c11 -O3 -Wall -Wextra -Wpedantic -Werror -pthread
 TSANFLAGS := -std=c11 -g -O1 -pthread -fsanitize=thread
 
 THREAD_COUNTS := 1 2 3 4 8
@@ -25,7 +27,7 @@ TSAN_OBJ := build/tsan/life_par.o build/tsan/life.o
 
 LIFE_OBJ := build/life.o
 
-PGFLAGS := -std=c11 -O2 -pg -fno-inline
+PGFLAGS := -std=c11 -O3 -pg -fno-inline
 PG_OBJ  := build/pg/life_seq.o build/pg/life.o
 
 PROFILE_INPUT := build/profile_input.txt
@@ -57,7 +59,7 @@ profile: life_seq_pg | build
 	python3 tools/gen_input.py 2000 2000 0.3 200 42 -o $(PROFILE_INPUT)
 	mkdir -p results
 	./life_seq_pg $(PROFILE_INPUT) > /dev/null
-	gprof -b ./life_seq_pg gmon.out > results/gprof_seq.txt
+	gprof -b ./life_seq_pg gmon.out > results/gprof_seq_opt.txt
 	rm -f gmon.out
 
 build/tsan:
