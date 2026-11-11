@@ -58,3 +58,26 @@ compared with `diff`.
 
 A live cell with fewer than 2 or more than 3 live neighbours dies, with 2 or 3 it
 survives; a dead cell with exactly 3 live neighbours becomes alive.
+
+## Benchmarks
+
+On the many-core machine run one command from the project root:
+
+```
+tools/run_bench.sh            # or: make bench; extra arguments go to tools/bench.py (--smt, --perf, --sizes ...)
+```
+
+It builds and tests the programs, benchmarks `life_seq` and `life_par` and draws the
+charts. Send back the whole folder `results/<hostname>/` (`bench.csv`, `machine.txt`,
+`plots/`). `make bench-quick` does a short run (about a minute on a 2-core machine)
+and `python3 tools/bench.py --help` lists the options; plotting needs matplotlib
+(`pip install --user matplotlib`).
+
+Speedup and efficiency are referenced to physical cores, not hyper-threads: thread
+counts above the physical core count run only with `--smt` (or an explicit
+`--threads`), are flagged `beyond_physical=1` in the CSV and are drawn in a separate
+region of the plots. Grid sizes are chosen around the L1d/L2/L3 sizes read from
+`lscpu -C`, so the cache chart (ns per cell-generation vs working set) shows the cache
+level each two-grid working set fits in. Runs are pinned to one logical CPU per
+physical core with `taskset` unless `--no-pin` is given; `LIFE_TIMING=1` makes both
+programs print the generation-loop time to stderr.

@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+# plot.py - Draws the benchmark charts from a bench.py CSV with matplotlib.
+#
+# Usage: plot.py bench.csv [--out DIR]   (default DIR: plots/ next to the CSV)
+#
+# Writes PDF (for LaTeX) and PNG versions of four charts: speedup.* (speedup
+# vs threads per grid size, with the ideal line up to the physical core count,
+# a vertical line at the physical core count and a shaded, labelled region
+# beyond it), efficiency.* (speedup / threads), time.* (loop time vs threads,
+# log y) and cache.* (nanoseconds per cell-generation vs working-set size,
+# log x, for the sequential program and for threads = physical cores, with
+# vertical lines at the L1d, L2 and L3 sizes). The physical core count and the
+# cache sizes are read from the CSV columns written by bench.py. Needs
+# matplotlib; without it prints how to install it and exits with status 1.
+
+import argparse
+import csv
+import os
+import sys
+
+try:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import matplotlib.ticker
+except ImportError:
+    sys.stderr.write("error: matplotlib is required for plotting; install it "
+                     "with: pip install --user matplotlib\n")
+    sys.exit(1)
+
+CACHE_COLORS = {"L1d": "tab:green", "L2": "tab:orange", "L3": "tab:red"}
+
+
+def load(path):
+    rows = []
+    with open(path, newline="") as fh:
+        for r in csv.DictReader(fh):
+            rows.append(r)
+    if not rows:
+        sys.exit("error: %s has no data rows" % path)
+    return rows
+
+
+def num(r, key):
+    return float(r[key]) if r.get(key, "") != "" else None
+
+
+def human(n):
+    for unit, size in (("GiB", 1 << 30), ("MiB", 1 << 20), ("KiB", 1 << 10)):
+        if n >= size:
+            return ("%g %s" % (n / size, unit))
+    return "%d B" % n
+
+
+def save(fig, out, name):
+    for ext in ("pdf", "png"):
+        fig.savefig(os.path.join(out, "%s.%s" % (name, ext)), dpi=150,
+                    bbox_inches="tight")
+    plt.close(fig)
+    print("wrote %s.pdf and %s.png" % (os.path.join(out, name),
+                                        os.path.join(out, name)))
+
+
+def thread_axis(ax, threads, physical):
+    ax.set_xscale("log", base=2)
+    ax.set_xticks(threads)
+    ax.set_xticklabels([str(t) for t in threads])
+    ax.minorticks_off()
+    hi = max(max(threads), physical)
+    ax.axvline(physical, color="black", linestyle="--", linewidth=1,
+               label="physical cores (%d)" % physical)
+    if hi > physical:
+        ax.axvspan(physical, hi * 1.1, color="grey", alpha=0.18,
+                   label="beyond physical cores (SMT / oversubscription)")
+    ax.set_xlabel("threads")
+    ax.grid(True, which="both", alpha=0.3)
+
+
+def per_size(rows):
+    sizes = sorted(set(int(r["rows"]) for r in rows if r["program"] == "par"))
+    return sizes
+
+
+def series(rows, size, key):
+    pts = sorted((int(r["threads"]), num(r, key)) for r in rows
+                 if r["program"] == "par" and int(r["rows"]) == size
+                 and num(r, key) is not None)
+    return [p[0] for p in pts], [p[1] for p in pts]
+
+
+def label(rows, size):
+    r = next(x for x in rows if int(x["rows"]) == size)
+    return "%dx%d (%s, %s)" % (size, int(r["cols"]),
+                               human(int(r["working_set_bytes"])),
+                               r["cache_level"])
+
+
+def chart_speedup(rows, sizes, threads, physical, out):
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    for size in sizes:
+        x, y = series(rows, size, "speedup")
+        ax.plot(x, y, marker="o", label=label(rows, size))
+    ideal = [t for t in threads if t <= physical]
+    ax.plot(ideal, ideal, color="black", linestyle=":", label="ideal")
+    thread_axis(ax, threads, physical)
+    ax.set_ylabel("speedup = T_seq / T_par")
+    ax.set_title("Speedup vs threads")
+    ax.legend(fontsize=7, loc="upper left")
+    save(fig, out, "speedup")
+
+
+def chart_efficiency(rows, sizes, threads, physical, out):
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    for size in sizes:
+        x, y = series(rows, size, "efficiency")
+        ax.plot(x, y, marker="o", label=label(rows, size))
+    ax.axhline(1.0, color="black", linestyle=":", label="ideal")
+    thread_axis(ax, threads, physical)
+    ax.set_ylabel("efficiency = speedup / threads")
+    ax.set_ylim(bottom=0)
+    ax.set_title("Parallel efficiency vs threads")
+    ax.legend(fontsize=7, loc="upper right")
+    save(fig, out, "efficiency")
+
+
+def chart_time(rows, sizes, threads, physical, out):
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    for size in sizes:
+        x, y = series(rows, size, "time_s")
+        ax.plot(x, y, marker="o", label=label(rows, size))
+        seq = [num(r, "time_s") for r in rows
+               if r["program"] == "seq" and int(r["rows"]) == size]
+        if seq:
+            ax.axhline(seq[0], linestyle=":", linewidth=0.8, alpha=0.6,
+                       color=ax.lines[-1].get_color())
+    thread_axis(ax, threads, physical)
+    ax.set_yscale("log")
+    ax.set_ylabel("time (s), dotted = sequential")
+    ax.set_title("Execution time vs threads")
+    ax.legend(fontsize=7, loc="best")
+    save(fig, out, "time")
+
+
+def chart_cache(rows, physical, out):
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    seq = sorted((int(r["working_set_bytes"]), num(r, "ns_per_cell_gen"))
+                 for r in rows if r["program"] == "seq")
+    par_threads = sorted(set(int(r["threads"]) for r in rows
+                             if r["program"] == "par"))
+    pick = physical if physical in par_threads else max(
+        (t for t in par_threads if t <= physical), default=None)
+    ax.plot([p[0] for p in seq], [p[1] for p in seq], marker="o",
+            label="sequential")
+    if pick is not None:
+        par = sorted((int(r["working_set_bytes"]), num(r, "ns_per_cell_gen"))
+                     for r in rows if r["program"] == "par"
+                     and int(r["threads"]) == pick)
+        ax.plot([p[0] for p in par], [p[1] for p in par], marker="s",
+                label="parallel, %d threads%s" % (
+                    pick, " (= physical cores)" if pick == physical else ""))
+    first = rows[0]
+    for name, key in (("L1d", "l1d_bytes"), ("L2", "l2_bytes"),
+                      ("L3", "l3_bytes")):
+        size = int(first[key])
+        if size > 0:
+            ax.axvline(size, color=CACHE_COLORS[name], linestyle="--",
+                       linewidth=1.2, label="%s = %s" % (name, human(size)))
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    for axis_fmt in (ax.yaxis.set_major_formatter, ax.yaxis.set_minor_formatter):
+        axis_fmt(matplotlib.ticker.FormatStrFormatter("%g"))
+    ax.set_xlabel("working set 2*L*C bytes (two grids)")
+    ax.set_ylabel("ns per cell-generation")
+    ax.set_title("Cache effects: time per cell-generation vs working set")
+    ax.grid(True, which="both", alpha=0.3)
+    ax.legend(fontsize=7, loc="best")
+    save(fig, out, "cache")
+
+
+def main():
+    p = argparse.ArgumentParser(
+        description="Plot speedup, efficiency, time and cache charts from a "
+        "bench.py CSV.")
+    p.add_argument("csv", help="bench.csv written by bench.py")
+    p.add_argument("--out", help="output directory (default: plots/ next to "
+                   "the CSV)")
+    args = p.parse_args()
+    rows = load(args.csv)
+    out = args.out or os.path.join(os.path.dirname(os.path.abspath(args.csv)),
+                                   "plots")
+    os.makedirs(out, exist_ok=True)
+    physical = int(rows[0]["physical_cores"])
+    threads = sorted(set(int(r["threads"]) for r in rows
+                         if r["program"] == "par"))
+    sizes = per_size(rows)
+    chart_speedup(rows, sizes, threads, physical, out)
+    chart_efficiency(rows, sizes, threads, physical, out)
+    chart_time(rows, sizes, threads, physical, out)
+    chart_cache(rows, physical, out)
+
+
+if __name__ == "__main__":
+    main()

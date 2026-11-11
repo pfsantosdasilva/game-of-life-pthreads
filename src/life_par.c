@@ -16,6 +16,11 @@
  * deadlocking on the barrier, if pthread_create fails part-way. After the join,
  * the parity of N_GEN tells which grid holds the final world. T must be an
  * integer in 1..4096.
+ *
+ * If the environment variable LIFE_TIMING is "1", the time from opening the
+ * start gate to after the last join (CLOCK_MONOTONIC; threads are already
+ * created, input and output are excluded) is printed to stderr as
+ * "time_s=SECONDS"; stdout is unchanged.
  */
 #define _POSIX_C_SOURCE 200809L
 
@@ -23,6 +28,8 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "life.h"
@@ -89,6 +96,13 @@ static int parse_threads(const char *s, int *out) {
     }
     *out = (int)v;
     return 0;
+}
+
+static double now_s(void) {
+    struct timespec ts;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
 }
 
 static void open_gate(shared_t *sh, int state) {
@@ -171,11 +185,17 @@ int main(int argc, char **argv) {
         }
         created++;
     }
+    double t0 = now_s();
     open_gate(&sh, create_err ? GATE_ABORT : GATE_GO);
     for (int i = 0; i < created; i++) {
         pthread_join(tids[i], NULL);
     }
+    double elapsed = now_s() - t0;
     if (!create_err) {
+        const char *timing = getenv("LIFE_TIMING");
+        if (timing != NULL && strcmp(timing, "1") == 0) {
+            fprintf(stderr, "time_s=%.6f\n", elapsed);
+        }
         const grid *final = (n_gen % 2 == 0) ? &a : &b;
         rc = 0;
         if (life_write(stdout, final, n_gen) != 0 || fflush(stdout) != 0) {

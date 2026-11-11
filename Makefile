@@ -1,7 +1,7 @@
 # Makefile - Builds the Game of Life programs and runs the test suite.
 #
 # Targets: all (default, builds life_seq and life_par), life_seq, life_par,
-# life_seq_pg, profile, test, tsan, clean.
+# life_seq_pg, profile, test, tsan, bench, bench-quick, clean.
 # Binaries are placed in the project root. Warnings are treated as errors.
 # test runs the suite for life_seq and life_par, then every valid input through
 # life_par with several thread counts. tsan builds life_par_tsan (objects in
@@ -11,6 +11,9 @@
 # life_seq_pg is built with -pg -fno-inline so gprof can attribute time to each
 # function separately; its objects live in build/pg/. profile writes
 # results/gprof_seq.txt from a generated input kept under build/.
+# bench runs tools/run_bench.sh (build, tests, full benchmark, plots) and
+# bench-quick runs a short benchmark with tools/bench.py --quick followed by
+# tools/plot.py; both write into results/<hostname>/, which clean never removes.
 
 CC      := gcc
 CFLAGS  := -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -pthread
@@ -74,7 +77,14 @@ test: life_seq life_par
 tsan: life_par_tsan
 	setarch -R env BIN=./life_par_tsan THREADS="$(TSAN_THREADS)" TSAN_OPTIONS="halt_on_error=1 exitcode=66" ./tests/run_tests.sh
 
+bench:
+	./tools/run_bench.sh
+
+bench-quick: life_seq life_par
+	python3 tools/bench.py --quick
+	python3 tools/plot.py results/$$(hostname | cut -d. -f1)/bench.csv
+
 clean:
 	rm -rf build life_seq life_par life_par_tsan life_seq_pg gmon.out
 
-.PHONY: all test tsan clean profile
+.PHONY: all test tsan clean profile bench bench-quick
