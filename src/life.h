@@ -1,6 +1,6 @@
 /*
  * life.h - Public interface of the Game of Life core shared by the sequential
- * and (later) Pthreads programs.
+ * and Pthreads programs.
  *
  * The world is a rows x cols grid stored row-major in one contiguous array
  * (1 = alive); GRID_AT(g, r, c) accesses cell (r, c). The world is bounded:

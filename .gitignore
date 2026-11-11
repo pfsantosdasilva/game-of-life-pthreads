@@ -2,6 +2,7 @@
 build/
 life_seq
 life_par
+life_par_tsan
 *.o
 *.out
 *_pg

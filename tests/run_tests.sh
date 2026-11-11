@@ -8,7 +8,9 @@
 # exits non-zero if any case fails.
 #
 # The program under test is taken from $BIN (default ./life_seq), so the same
-# script can later be reused for other binaries.
+# script is reused for the Pthreads binary. If $THREADS is set (for example
+# "1 2 3 4 8") only the tests/inputs cases run, once per listed value, passing
+# that value as the thread-count argument; the error cases are skipped.
 
 BIN="${BIN:-./life_seq}"
 DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -27,6 +29,28 @@ report() {
 
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
+
+if [ -n "${THREADS:-}" ]; then
+    for t in $THREADS; do
+        for in in "$DIR"/inputs/*.txt; do
+            name="$(basename "$in" .txt)"
+            "$BIN" "$in" "$t" >"$tmp" 2>/dev/null
+            rc=$?
+            if [ "$rc" -ne 0 ]; then
+                report 1 "$name T=$t" "exit code $rc"
+            elif diff "$tmp" "$DIR/expected/$name.txt" >/dev/null; then
+                report 0 "$name T=$t"
+            else
+                report 1 "$name T=$t" "output differs"
+            fi
+        done
+    done
+    echo "----"
+    echo "Passed: $pass  Failed: $fail"
+    [ "$fail" -eq 0 ]
+    exit $?
+fi
+
 for in in "$DIR"/inputs/*.txt; do
     name="$(basename "$in" .txt)"
     "$BIN" "$in" >"$tmp" 2>/dev/null

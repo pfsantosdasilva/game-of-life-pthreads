@@ -1,13 +1,24 @@
 # Makefile - Builds the Game of Life programs and runs the test suite.
 #
-# Targets: all (default), life_seq, life_seq_pg, profile, test, clean.
+# Targets: all (default, builds life_seq and life_par), life_seq, life_par,
+# life_seq_pg, profile, test, tsan, clean.
 # Binaries are placed in the project root. Warnings are treated as errors.
+# test runs the suite for life_seq and life_par, then every valid input through
+# life_par with several thread counts. tsan builds life_par_tsan (objects in
+# build/tsan/) with ThreadSanitizer and runs it over the test inputs under
+# setarch -R (ASLR off), because TSan aborts on some kernels with high mmap
+# randomisation.
 # life_seq_pg is built with -pg -fno-inline so gprof can attribute time to each
 # function separately; its objects live in build/pg/. profile writes
 # results/gprof_seq.txt from a generated input kept under build/.
 
 CC      := gcc
-CFLAGS  := -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror
+CFLAGS  := -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -pthread
+TSANFLAGS := -std=c11 -g -O1 -pthread -fsanitize=thread
+
+THREAD_COUNTS := 1 2 3 4 8
+TSAN_THREADS  := 1 2 3 4
+TSAN_OBJ := build/tsan/life_par.o build/tsan/life.o
 
 LIFE_OBJ := build/life.o
 
@@ -16,9 +27,12 @@ PG_OBJ  := build/pg/life_seq.o build/pg/life.o
 
 PROFILE_INPUT := build/profile_input.txt
 
-all: life_seq
+all: life_seq life_par
 
 life_seq: build/life_seq.o $(LIFE_OBJ)
+	$(CC) $(CFLAGS) -o $@ $^
+
+life_par: build/life_par.o $(LIFE_OBJ)
 	$(CC) $(CFLAGS) -o $@ $^
 
 build/%.o: src/%.c src/life.h | build
@@ -43,10 +57,24 @@ profile: life_seq_pg | build
 	gprof -b ./life_seq_pg gmon.out > results/gprof_seq.txt
 	rm -f gmon.out
 
-test: life_seq
+build/tsan:
+	mkdir -p build/tsan
+
+build/tsan/%.o: src/%.c src/life.h | build/tsan
+	$(CC) $(TSANFLAGS) -c -o $@ $<
+
+life_par_tsan: $(TSAN_OBJ)
+	$(CC) $(TSANFLAGS) -o $@ $^
+
+test: life_seq life_par
 	BIN=./life_seq ./tests/run_tests.sh
+	BIN=./life_par ./tests/run_tests.sh
+	BIN=./life_par THREADS="$(THREAD_COUNTS)" ./tests/run_tests.sh
+
+tsan: life_par_tsan
+	setarch -R env BIN=./life_par_tsan THREADS="$(TSAN_THREADS)" TSAN_OPTIONS="halt_on_error=1 exitcode=66" ./tests/run_tests.sh
 
 clean:
-	rm -rf build life_seq life_seq_pg gmon.out
+	rm -rf build life_seq life_par life_par_tsan life_seq_pg gmon.out
 
-.PHONY: all test clean profile
+.PHONY: all test tsan clean profile

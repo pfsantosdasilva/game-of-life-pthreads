@@ -1,16 +1,23 @@
 # Conway's Game of Life in C
 
-Sequential implementation (a Pthreads version will be added later) on a bounded
+Sequential and Pthreads implementations on a bounded
 world: cells outside the grid are always dead, there is no wrap-around.
 
 ## Build, run, test
 
 ```
-make            # builds ./life_seq (gcc, -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror)
+make            # builds ./life_seq and ./life_par (gcc, -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror)
 ./life_seq tests/inputs/glider.txt
-make test       # runs tests/run_tests.sh against every case
+./life_par tests/inputs/glider.txt 4    # 4 threads; omit T to use all online CPUs
+make test       # suite for life_seq and life_par, plus life_par with T = 1 2 3 4 8
+make tsan       # builds ./life_par_tsan (ThreadSanitizer) and runs it with T = 1 2 3 4
 make clean
 ```
+
+`life_par input.txt [T]` prints exactly the same output as `life_seq`. T must be an
+integer from 1 to 4096 (otherwise an error is printed and the exit status is 2);
+if T exceeds the number of rows it is clamped to the number of rows. Rows are
+split into T contiguous bands, with one barrier per generation.
 
 ## Input generator and profiling
 
