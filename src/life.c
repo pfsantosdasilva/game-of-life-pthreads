@@ -87,53 +87,53 @@ int life_load(const char *path, grid *g, long long *n_gen) {
     if (read_value(f, "N_GEN", &gens) != 0 || read_value(f, "L", &rows) != 0 ||
         read_value(f, "C", &cols) != 0) {
         fclose(f);
-    return -1;
-        }
-        if (rows == 0 || cols == 0) {
-            fprintf(stderr, "error: world dimensions must be positive (got %lld x %lld)\n",
-                    rows, cols);
-            fclose(f);
-            return -1;
-        }
-        if (grid_alloc(g, (size_t)rows, (size_t)cols) != 0) {
-            fprintf(stderr, "error: cannot allocate a %lld x %lld world\n", rows, cols);
-            fclose(f);
-            return -1;
-        }
-        if (read_value(f, "N", &n) != 0) {
-            grid_free(g);
-            fclose(f);
-            return -1;
-        }
-
-        for (long long i = 0; i < n; i++) {
-            long long x, y;
-            if (read_value(f, "X", &x) != 0 || read_value(f, "Y", &y) != 0) {
-                grid_free(g);
-                fclose(f);
-                return -1;
-            }
-            if (x >= rows || y >= cols) {
-                fprintf(stderr, "error: cell (%lld, %lld) is outside the %lld x %lld world\n",
-                        x, y, rows, cols);
-                grid_free(g);
-                fclose(f);
-                return -1;
-            }
-            GRID_AT(g, x, y) = 1;
-        }
-
-        char extra[TOKEN_MAX];
-        if (fscanf(f, "%63s", extra) == 1) {
-            fprintf(stderr, "error: unexpected extra data '%s' after %lld cells\n", extra, n);
-            grid_free(g);
-            fclose(f);
-            return -1;
-        }
-
-        *n_gen = gens;
+        return -1;
+    }
+    if (rows == 0 || cols == 0) {
+        fprintf(stderr, "error: world dimensions must be positive (got %lld x %lld)\n",
+                rows, cols);
         fclose(f);
-        return 0;
+        return -1;
+    }
+    if (grid_alloc(g, (size_t)rows, (size_t)cols) != 0) {
+        fprintf(stderr, "error: cannot allocate a %lld x %lld world\n", rows, cols);
+        fclose(f);
+        return -1;
+    }
+    if (read_value(f, "N", &n) != 0) {
+        grid_free(g);
+        fclose(f);
+        return -1;
+    }
+
+    for (long long i = 0; i < n; i++) {
+        long long x, y;
+        if (read_value(f, "X", &x) != 0 || read_value(f, "Y", &y) != 0) {
+            grid_free(g);
+            fclose(f);
+            return -1;
+        }
+        if (x >= rows || y >= cols) {
+            fprintf(stderr, "error: cell (%lld, %lld) is outside the %lld x %lld world\n",
+                    x, y, rows, cols);
+            grid_free(g);
+            fclose(f);
+            return -1;
+        }
+        GRID_AT(g, x, y) = 1;
+    }
+
+    char extra[TOKEN_MAX];
+    if (fscanf(f, "%63s", extra) == 1) {
+        fprintf(stderr, "error: unexpected extra data '%s' after %lld cells\n", extra, n);
+        grid_free(g);
+        fclose(f);
+        return -1;
+    }
+
+    *n_gen = gens;
+    fclose(f);
+    return 0;
 }
 
 int life_write(FILE *out, const grid *g, long long n_gen) {
