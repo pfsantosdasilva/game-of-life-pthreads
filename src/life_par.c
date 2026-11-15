@@ -153,11 +153,19 @@ int main(int argc, char **argv) {
     pthread_t *tids = malloc((size_t)nthreads * sizeof(pthread_t));
     if (tasks == NULL || tids == NULL) {
         fprintf(stderr, "error: out of memory\n");
-        goto free_mem;
+        free(tasks);
+        free(tids);
+        grid_free(&a);
+        grid_free(&b);
+        return 1;
     }
     if (pthread_barrier_init(&sh.barrier, NULL, (unsigned)nthreads) != 0) {
         fprintf(stderr, "error: cannot initialise the barrier\n");
-        goto free_mem;
+        free(tasks);
+        free(tids);
+        grid_free(&a);
+        grid_free(&b);
+        return 1;
     }
     pthread_mutex_init(&sh.lock, NULL);
     pthread_cond_init(&sh.cond, NULL);
@@ -207,7 +215,6 @@ int main(int argc, char **argv) {
     pthread_mutex_destroy(&sh.lock);
     pthread_barrier_destroy(&sh.barrier);
 
-free_mem:
     free(tasks);
     free(tids);
     grid_free(&a);
