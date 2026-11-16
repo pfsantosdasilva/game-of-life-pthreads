@@ -69,6 +69,9 @@ profile: life_seq_pg | build
 	gprof -b ./life_seq_pg gmon.out > results/gprof_seq_opt.txt
 	rm -f gmon.out
 
+perf-compare: life_par life_par_cols
+	./tools/compare_perf.sh
+
 build/tsan:
 	mkdir -p build/tsan
 
@@ -95,6 +98,15 @@ bench-quick: life_seq life_par
 
 report-data:
 	python3 tools/report_data.py
+
+bench-all: all test
+	./tools/run_bench.sh --perf --out results/linhas
+	cp src/life_par.c /tmp/life_par_rows.c.bak
+	cp src/life_par_cols.c src/life_par.c
+	./tools/run_bench.sh --perf --out results/colunas
+	mv /tmp/life_par_rows.c.bak src/life_par.c
+	make all
+	./tools/compare_perf.sh
 
 DIST_NAME := game-of-life-pthreads
 
