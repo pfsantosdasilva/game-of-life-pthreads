@@ -101,10 +101,11 @@ report-data:
 
 bench-all: all test
 	./tools/run_bench.sh --perf --out results/linhas
-	cp life_par build/life_par_rows.bak
-	cp life_par_cols life_par
+	cp src/life_par.c /tmp/life_par_rows.c.bak
+	cp src/life_par_cols.c src/life_par.c
 	./tools/run_bench.sh --perf --out results/colunas
-	mv build/life_par_rows.bak life_par
+	mv /tmp/life_par_rows.c.bak src/life_par.c
+	make all
 	./tools/compare_perf.sh
 
 DIST_NAME := game-of-life-pthreads
