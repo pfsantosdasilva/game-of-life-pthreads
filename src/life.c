@@ -206,3 +206,46 @@ void life_step_rows(const grid *cur, grid *next, size_t row_begin, size_t row_en
 void life_step(const grid *cur, grid *next) {
     life_step_rows(cur, next, 0, cur->rows);
 }
+
+void life_step_cols(const grid *cur, grid *next, size_t col_begin, size_t col_end) {
+    size_t cols = cur->cols;
+
+    if (col_begin >= col_end) {
+        return;
+    }
+
+    for (size_t r = 0; r < cur->rows; r++) {
+        // Primeira e última linha continuam usando o tratamento seguro de borda
+        if (r == 0 || r + 1 >= cur->rows) {
+            for (size_t c = col_begin; c < col_end; c++) {
+                step_edge_cell(cur, next, r, c);
+            }
+            continue;
+        }
+
+        const unsigned char *restrict up = cur->cells + (r - 1) * cols;
+        const unsigned char *restrict mid = cur->cells + r * cols;
+        const unsigned char *restrict down = cur->cells + (r + 1) * cols;
+        unsigned char *restrict out = next->cells + r * cols;
+
+        size_t c_start = col_begin;
+        size_t c_stop = col_end;
+
+        if (c_start == 0) {
+            step_edge_cell(cur, next, r, 0);
+            c_start = 1;
+        }
+
+        if (c_stop == cols && cols > 1) {
+            step_edge_cell(cur, next, r, cols - 1);
+            c_stop = cols - 1;
+        }
+
+        for (size_t c = c_start; c < c_stop; c++) {
+            unsigned char n = (unsigned char)(up[c - 1] + up[c] + up[c + 1] +
+            mid[c - 1] + mid[c + 1] +
+            down[c - 1] + down[c] + down[c + 1]);
+            out[c] = (unsigned char)((n == 3) | ((n == 2) & mid[c]));
+        }
+    }
+}

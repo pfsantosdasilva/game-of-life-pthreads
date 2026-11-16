@@ -45,6 +45,8 @@ int life_neighbours(const grid *g, size_t r, size_t c);
 
 void life_step_rows(const grid *cur, grid *next, size_t row_begin, size_t row_end);
 
+void life_step_cols(const grid *cur, grid *next, size_t col_begin, size_t col_end);
+
 void life_step(const grid *cur, grid *next);
 
 #endif

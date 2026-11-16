@@ -36,12 +36,15 @@ PG_OBJ  := build/pg/life_seq.o build/pg/life.o
 
 PROFILE_INPUT := build/profile_input.txt
 
-all: life_seq life_par
+all: life_seq life_par life_par_cols
 
 life_seq: build/life_seq.o $(LIFE_OBJ)
 	$(CC) $(CFLAGS) -o $@ $^
 
 life_par: build/life_par.o $(LIFE_OBJ)
+	$(CC) $(CFLAGS) -o $@ $^
+
+life_par_cols: build/life_par_cols.o $(LIFE_OBJ)
 	$(CC) $(CFLAGS) -o $@ $^
 
 build/%.o: src/%.c src/life.h | build
@@ -100,6 +103,6 @@ dist:
 	tar --transform 's,^,$(DIST_NAME)/,' --exclude='__pycache__' -czf $(DIST_NAME).tar.gz src Makefile README.md tests tools
 
 clean:
-	rm -rf build life_seq life_par life_par_tsan life_seq_pg gmon.out
+	rm -rf build life_seq life_par life_par_cols life_par_tsan life_seq_pg gmon.out
 
 .PHONY: all test tsan clean profile bench bench-quick report-data dist
