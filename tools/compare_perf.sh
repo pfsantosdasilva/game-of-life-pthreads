@@ -32,11 +32,10 @@ run_perf() {
     local out_txt="$OUT_DIR/${label}_T${THREADS}.txt"
     local out_csv="$OUT_DIR/${label}_T${THREADS}.csv"
 
-    echo "Rodando perf para $bin ($label) com $THREADS threads..."
+    echo "Rodando perf (5 repetições) para $bin ($label) com $THREADS threads..."
 
-    perf stat -e "$EVENTS" -o "$out_txt" -- "$bin" "$INPUT_FILE" "$THREADS" > /dev/null
-
-    perf stat -x ';' -e "$EVENTS" -o "$out_csv" -- "$bin" "$INPUT_FILE" "$THREADS" > /dev/null
+    perf stat -r 5 -e "$EVENTS" -o "$out_txt" -- "$bin" "$INPUT_FILE" "$THREADS" > /dev/null
+    perf stat -r 5 -x ';' -e "$EVENTS" -o "$out_csv" -- "$bin" "$INPUT_FILE" "$THREADS" > /dev/null
 }
 
 run_perf "./life_par" "linhas"
