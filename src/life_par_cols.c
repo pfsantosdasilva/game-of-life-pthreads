@@ -1,3 +1,20 @@
+/*
+ * life_par_cols.c - Pthreads Game of Life with column-band decomposition.
+ *
+ * Usage: life_par_cols input.txt [T]
+ * Same interface, output and LIFE_TIMING behaviour as life_par; the only
+ * difference is how the work is split. The columns are divided into T
+ * contiguous bands whose widths differ by at most one column (T is clamped to
+ * the number of columns) and each thread runs life_step_cols on its band for
+ * every row. Threads are created once, synchronise with one barrier per
+ * generation and swap their private cur/next pointers, and a start gate lets
+ * main abort cleanly if pthread_create fails, exactly as in life_par.
+ *
+ * It exists to compare against the row bands of life_par: each thread now
+ * touches a short slice of every row, so for narrow bands the hardware
+ * prefetcher has less contiguous data to stream and neighbouring threads share
+ * cache lines at band edges (false sharing on writes to next).
+ */
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>

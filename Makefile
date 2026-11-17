@@ -101,11 +101,7 @@ report-data:
 
 bench-all: all test
 	./tools/run_bench.sh --perf --out results/linhas
-	cp src/life_par.c /tmp/life_par_rows.c.bak
-	cp src/life_par_cols.c src/life_par.c
-	./tools/run_bench.sh --perf --out results/colunas
-	mv /tmp/life_par_rows.c.bak src/life_par.c
-	make all
+	./tools/run_bench.sh --perf --out results/colunas --par-bin life_par_cols
 	./tools/compare_perf.sh
 
 DIST_NAME := game-of-life-pthreads
@@ -117,4 +113,4 @@ dist:
 clean:
 	rm -rf build life_seq life_par life_par_cols life_par_tsan life_seq_pg gmon.out
 
-.PHONY: all test tsan clean profile bench bench-quick report-data dist
+.PHONY: all test tsan clean profile bench bench-quick report-data dist perf-compare bench-all

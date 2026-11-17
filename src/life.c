@@ -215,7 +215,7 @@ void life_step_cols(const grid *cur, grid *next, size_t col_begin, size_t col_en
     }
 
     for (size_t r = 0; r < cur->rows; r++) {
-        // Primeira e última linha continuam usando o tratamento seguro de borda
+        // The first and last rows still use the bounds-checked edge handling
         if (r == 0 || r + 1 >= cur->rows) {
             for (size_t c = col_begin; c < col_end; c++) {
                 step_edge_cell(cur, next, r, c);

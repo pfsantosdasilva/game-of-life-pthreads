@@ -1,0 +1,16 @@
+# started on Tue Nov 17 09:43:58 2026
+
+
+ Performance counter stats for './life_par build/perf_input_2000x2000.txt 4' (5 runs):
+
+     1.396.776.668      cycles                                                                  ( +-  0,12% )
+     3.821.311.685      instructions                                                            ( +-  0,00% )
+        58.310.874      cache-references                                                        ( +-  0,03% )
+        35.952.099      cache-misses                                                            ( +-  0,26% )
+     1.116.239.372      L1-dcache-loads                                                         ( +-  0,00% )
+        26.061.645      L1-dcache-load-misses                                                   ( +-  0,02% )
+           748.297      LLC-loads                                                               ( +-  0,25% )
+           339.861      LLC-load-misses                                                         ( +-  0,63% )
+
+       0,567386405 +- 0,002066738 seconds time elapsed  ( +-  0,36% )
+

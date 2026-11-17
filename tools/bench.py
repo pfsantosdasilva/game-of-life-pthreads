@@ -29,7 +29,10 @@
 #
 # Usage: bench.py [--quick] [--threads 1,2,4] [--sizes 256,512] [--reps R]
 #                 [--work CELLGENS] [--min-gens G] [--smt] [--perf] [--no-pin]
-#                 [--out DIR]
+#                 [--out DIR] [--par-bin PROGRAM]
+#
+# --par-bin selects the parallel program to measure (default life_par; for
+# example life_par_cols for the column-band version).
 
 import argparse
 import csv
@@ -86,6 +89,9 @@ def parse_args():
                    help="do not pin runs to one logical CPU per physical core")
     p.add_argument("--out", help="output directory (default "
                    "results/<hostname>)")
+    p.add_argument("--par-bin", default="life_par",
+                   help="parallel program to measure, relative to the project "
+                   "root (default life_par)")
     args = p.parse_args()
     if args.reps is None:
         args.reps = 2 if args.quick else 5
@@ -354,7 +360,7 @@ def write_machine(path, args, physical, logical, source, cpus, one, allsz,
 def main():
     args = parse_args()
     seq_bin = os.path.join(ROOT, "life_seq")
-    par_bin = os.path.join(ROOT, "life_par")
+    par_bin = os.path.join(ROOT, args.par_bin)
     for b in (seq_bin, par_bin):
         if not os.access(b, os.X_OK):
             sys.exit("error: %s not found, run 'make' first" % b)

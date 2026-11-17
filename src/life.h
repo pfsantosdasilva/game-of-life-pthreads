@@ -18,6 +18,8 @@
  *   ranges. Interior cells take a fast row-pointer path and borders the
  *   bounds-checked life_neighbours; both give identical results. life_step
  *   applies it to the whole grid.
+ * - life_step_cols: same as life_step_rows for columns [col_begin, col_end);
+ *   threads may call it concurrently on disjoint column ranges.
  */
 #ifndef LIFE_H
 #define LIFE_H
