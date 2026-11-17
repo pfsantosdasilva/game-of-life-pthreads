@@ -6,7 +6,7 @@ world: cells outside the grid are always dead, there is no wrap-around.
 ## Build, run, test
 
 ```
-make            # builds ./life_seq and ./life_par (gcc, -std=c11 -O3 -Wall -Wextra -Wpedantic -Werror)
+make            # builds ./life_seq, ./life_par and ./life_par_cols (gcc, -std=c11 -O3 -Wall -Wextra -Wpedantic -Werror)
 ./life_seq tests/inputs/glider.txt
 ./life_par tests/inputs/glider.txt 4    # 4 threads; omit T to use all online CPUs
 make test       # suite for life_seq and life_par, plus life_par with T = 1 2 3 4 8
@@ -17,7 +17,33 @@ make clean
 `life_par input.txt [T]` prints exactly the same output as `life_seq`. T must be an
 integer from 1 to 4096 (otherwise an error is printed and the exit status is 2);
 if T exceeds the number of rows it is clamped to the number of rows. Rows are
-split into T contiguous bands, with one barrier per generation.
+split into T contiguous bands, with one barrier per generation. `life_par_cols` has
+the same interface but splits the columns instead; it exists to compare the two
+decompositions (`make bench-all` benchmarks both, `make perf-compare` runs
+`perf stat` on both).
+
+## Live view: watch the threads work
+
+```
+make view                                   # random 128x128 world, row bands
+python3 tools/life_view.py tests/inputs/glider.txt --threads 3 --mode cols
+make view-check                             # no window: compares with life_seq
+```
+
+`tools/life_view.py` is a teaching tool, separate from the measured programs. It
+loads `src/life.c` as a shared library (`build/liblife.so`, built on first use) and
+runs the real C step with the same structure as `life_par`: T threads created once,
+one band each, one barrier per generation, private cur/next pointers swapped after
+the barrier. The window colours each thread's band, so you can see how rows or
+columns are divided, and draws one bar per thread with the time spent computing its
+band and the time spent waiting at the barrier for the slowest thread. Play, Pause
+(all threads stop at the barrier), Step (exactly one generation) and Reset are on the
+side panel, together with the world (an input file or a random world), the
+decomposition, the number of threads and a delay per generation. Large worlds are
+shown subsampled; only the two grids and the frame on screen are kept in memory.
+It needs numpy and tkinter (`python3-tk`). Timings in the window include Python
+overhead and are for illustration; use the C programs and `tools/bench.py` for
+measurements.
 
 ## Input generator and profiling
 

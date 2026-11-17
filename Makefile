@@ -1,7 +1,8 @@
 # Makefile - Builds the Game of Life programs and runs the test suite.
 #
 # Targets: all (default, builds life_seq and life_par), life_seq, life_par,
-# life_seq_pg, profile, test, tsan, bench, bench-quick, report-data, dist, clean.
+# life_seq_pg, profile, test, tsan, bench, bench-quick, bench-all, perf-compare,
+# view, view-check, report-data, dist, clean.
 # Binaries are placed in the project root. Warnings are treated as errors.
 # test runs the suite for life_seq and life_par, then every valid input through
 # life_par with several thread counts. tsan builds life_par_tsan (objects in
@@ -16,6 +17,11 @@
 # bench runs tools/run_bench.sh (build, tests, full benchmark, plots) and
 # bench-quick runs a short benchmark with tools/bench.py --quick followed by
 # tools/plot.py; both write into results/<hostname>/, which clean never removes.
+# view opens tools/life_view.py, a live window that runs the C kernel from
+# build/liblife.so (src/life.c as a shared library) with Python threads and
+# shows each thread's band, its compute time and its barrier wait; view-check
+# runs it without a window on every test input (rows and columns, 1, 3 and 8
+# threads) and compares the result with life_seq.
 # report-data runs tools/report_data.py, which turns the result folders listed in
 # report/environments.txt into the LaTeX tables, macros and figures of the report.
 # dist writes game-of-life-pthreads.tar.gz with src/, Makefile, README.md, tests/
@@ -69,6 +75,17 @@ profile: life_seq_pg | build
 	gprof -b ./life_seq_pg gmon.out > results/gprof_seq_opt.txt
 	rm -f gmon.out
 
+build/liblife.so: src/life.c src/life.h | build
+	$(CC) $(CFLAGS) -fPIC -shared -o $@ src/life.c
+
+view: build/liblife.so
+	python3 tools/life_view.py
+
+view-check: build/liblife.so life_seq
+	for f in tests/inputs/*.txt; do for m in rows cols; do for t in 1 3 8; do \
+		python3 tools/life_view.py --check --mode $$m --threads $$t $$f || exit 1; \
+	done; done; done
+
 perf-compare: life_par life_par_cols
 	./tools/compare_perf.sh
 
@@ -113,4 +130,4 @@ dist:
 clean:
 	rm -rf build life_seq life_par life_par_cols life_par_tsan life_seq_pg gmon.out
 
-.PHONY: all test tsan clean profile bench bench-quick report-data dist perf-compare bench-all
+.PHONY: all test tsan clean profile bench bench-quick report-data dist perf-compare bench-all view view-check
