@@ -13,9 +13,13 @@
 # vs threads per grid size, with the ideal line up to the physical core count,
 # a vertical line at the physical core count and a shaded, labelled region
 # beyond it), efficiency.* (speedup / threads), time.* (loop time vs threads,
-# log y) and cache.* (nanoseconds per cell-generation vs working-set size,
-# log x, for the sequential program and for threads = physical cores, with
-# vertical lines at the L1d, L2 and L3 sizes). The physical core count and the
+# log y, with the sequential time as the leftmost "seq" point of each line)
+# and cache.* (nanoseconds per cell-generation vs working-set size, log x, for
+# the sequential program and for threads = physical cores, with vertical lines
+# at the L1d, L2 and L3 sizes). Each grid size has its own colour, marker and
+# line style, points of different sizes are shifted very slightly along the
+# thread axis so that lines with equal values stay visible, and the legend is
+# placed below the plot so it never covers the data. The physical core count and the
 # cache sizes are read from the CSV columns written by bench.py. Needs
 # matplotlib; without it prints how to install it and exits with status 1.
 
@@ -34,7 +38,7 @@ except ImportError:
                      "with: pip install --user matplotlib\n")
     sys.exit(1)
 
-CACHE_COLORS = {"L1d": "tab:green", "L2": "tab:orange", "L3": "tab:red"}
+CACHE_COLORS = {"L1d": "tab:green", "L2": "tab:purple", "L3": "tab:red"}
 
 TEXT = {
     "en": {
@@ -46,7 +50,8 @@ TEXT = {
         "speedup_t": "Speedup vs threads",
         "eff_y": "efficiency = speedup / threads",
         "eff_t": "Parallel efficiency vs threads",
-        "time_y": "time (s), dotted = sequential",
+        "time_y": "generation-loop time (s)",
+        "seq_tick": "seq",
         "time_t": "Execution time vs threads",
         "ws_x": "working set 2*L*C bytes (two grids)",
         "ns_y": "ns per cell-generation",
@@ -64,7 +69,8 @@ TEXT = {
         "speedup_t": "Speedup em função do número de threads",
         "eff_y": "Eficiência (speedup / threads)",
         "eff_t": "Eficiência paralela em função do número de threads",
-        "time_y": "Tempo (s); pontilhado = sequencial",
+        "time_y": "Tempo do laço de gerações (s)",
+        "seq_tick": "seq.",
         "time_t": "Tempo de execução em função do número de threads",
         "ws_x": "Conjunto de trabalho (2·L·C bytes)",
         "ns_y": "ns por célula-geração",
@@ -125,19 +131,50 @@ def save(fig, out, name):
                                         os.path.join(out, name)))
 
 
-def thread_axis(ax, threads, physical):
+STYLES = [("o", "-"), ("s", "--"), ("^", "-."), ("D", ":"), ("v", "-"),
+          ("P", "--"), ("X", "-."), ("*", ":")]
+
+
+def style(k):
+    marker, line = STYLES[k % len(STYLES)]
+    return {"marker": marker, "linestyle": line, "markersize": 6,
+            "linewidth": 1.6, "color": "C%d" % (k % 10)}
+
+
+def dodge(xs, k, n):
+    shift = 2 ** ((k - (n - 1) / 2.0) * 0.02)
+    return [x * shift for x in xs]
+
+
+def legend_below(ax, ncol=3):
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.15), ncol=ncol,
+              fontsize=8, frameon=False, handlelength=3)
+
+
+def log_axis(axis):
+    axis.set_major_locator(matplotlib.ticker.LogLocator(subs=(1.0, 2.0, 3.0, 5.0, 7.0)))
+    axis.set_minor_locator(matplotlib.ticker.NullLocator())
+    axis.set_major_formatter(matplotlib.ticker.FuncFormatter(
+        lambda v, _pos: comma("%g" % v)))
+
+
+def thread_axis(ax, threads, physical, extra=None):
     ax.set_xscale("log", base=2)
-    ax.set_xticks(threads)
-    ax.set_xticklabels([str(t) for t in threads])
+    ticks = ([extra[0]] if extra else []) + list(threads)
+    labels = ([extra[1]] if extra else []) + [str(t) for t in threads]
+    ax.set_xticks(ticks)
+    ax.set_xticklabels(labels)
     ax.minorticks_off()
+    lo = min(ticks)
     hi = max(max(threads), physical)
+    ax.set_xlim(lo / 1.25, hi * 1.25)
     ax.axvline(physical, color="black", linestyle="--", linewidth=1,
                label=tr("physical") % physical)
     if hi > physical:
-        ax.axvspan(physical, hi * 1.1, color="grey", alpha=0.18,
+        ax.axvspan(physical * 1.05, hi * 1.25, color="grey", alpha=0.18,
                    label=tr("beyond"))
     ax.set_xlabel(tr("threads"))
-    ax.grid(True, which="both", alpha=0.3)
+    ax.grid(True, which="major", alpha=0.3)
 
 
 def per_size(rows):
@@ -159,72 +196,79 @@ def label(rows, size):
                                r["cache_level"])
 
 
+def new_figure():
+    return plt.subplots(figsize=(7.5, 4.8))
+
+
 def chart_speedup(rows, sizes, threads, physical, out):
-    fig, ax = plt.subplots(figsize=(7, 4.5))
-    for size in sizes:
-        x, y = series(rows, size, "speedup")
-        ax.plot(x, y, marker="o", label=label(rows, size))
+    fig, ax = new_figure()
     ideal = [t for t in threads if t <= physical]
-    ax.plot(ideal, ideal, color="black", linestyle=":", label=tr("ideal"))
+    ax.plot(ideal, ideal, color="black", linestyle=":", linewidth=1.2,
+            label=tr("ideal"))
+    for k, size in enumerate(sizes):
+        x, y = series(rows, size, "speedup")
+        ax.plot(dodge(x, k, len(sizes)), y, label=label(rows, size), **style(k))
     thread_axis(ax, threads, physical)
+    ax.set_ylim(bottom=0)
     ax.set_ylabel(tr("speedup_y"))
     ax.set_title(tr("speedup_t"))
     decimal_axis(ax.yaxis)
-    ax.legend(fontsize=7, loc="upper left")
+    legend_below(ax)
     save(fig, out, "speedup")
 
 
 def chart_efficiency(rows, sizes, threads, physical, out):
-    fig, ax = plt.subplots(figsize=(7, 4.5))
-    for size in sizes:
+    fig, ax = new_figure()
+    ax.axhline(1.0, color="black", linestyle=":", linewidth=1.2,
+               label=tr("ideal"))
+    for k, size in enumerate(sizes):
         x, y = series(rows, size, "efficiency")
-        ax.plot(x, y, marker="o", label=label(rows, size))
-    ax.axhline(1.0, color="black", linestyle=":", label=tr("ideal"))
+        ax.plot(dodge(x, k, len(sizes)), y, label=label(rows, size), **style(k))
     thread_axis(ax, threads, physical)
     ax.set_ylabel(tr("eff_y"))
-    ax.set_ylim(bottom=0)
+    ax.set_ylim(0, 1.1)
     ax.set_title(tr("eff_t"))
     decimal_axis(ax.yaxis)
-    ax.legend(fontsize=7, loc="upper right")
+    legend_below(ax)
     save(fig, out, "efficiency")
 
 
 def chart_time(rows, sizes, threads, physical, out):
-    fig, ax = plt.subplots(figsize=(7, 4.5))
-    for size in sizes:
+    fig, ax = new_figure()
+    seq_x = min(threads) / 2.0
+    for k, size in enumerate(sizes):
         x, y = series(rows, size, "time_s")
-        ax.plot(x, y, marker="o", label=label(rows, size))
         seq = [num(r, "time_s") for r in rows
                if r["program"] == "seq" and int(r["rows"]) == size]
         if seq:
-            ax.axhline(seq[0], linestyle=":", linewidth=0.8, alpha=0.6,
-                       color=ax.lines[-1].get_color())
-    thread_axis(ax, threads, physical)
+            x, y = [seq_x] + x, seq[:1] + y
+        ax.plot(dodge(x, k, len(sizes)), y, label=label(rows, size), **style(k))
+    thread_axis(ax, threads, physical, extra=(seq_x, tr("seq_tick")))
     ax.set_yscale("log")
+    log_axis(ax.yaxis)
     ax.set_ylabel(tr("time_y"))
     ax.set_title(tr("time_t"))
-    decimal_axis(ax.yaxis)
-    ax.legend(fontsize=7, loc="upper left", bbox_to_anchor=(1.01, 1.0))
+    legend_below(ax)
     save(fig, out, "time")
 
 
 def chart_cache(rows, physical, out):
-    fig, ax = plt.subplots(figsize=(7, 4.5))
+    fig, ax = new_figure()
     seq = sorted((int(r["working_set_bytes"]), num(r, "ns_per_cell_gen"))
                  for r in rows if r["program"] == "seq")
     par_threads = sorted(set(int(r["threads"]) for r in rows
                              if r["program"] == "par"))
     pick = physical if physical in par_threads else max(
         (t for t in par_threads if t <= physical), default=None)
-    ax.plot([p[0] for p in seq], [p[1] for p in seq], marker="o",
-            label=tr("seq"))
+    ax.plot([p[0] for p in seq], [p[1] for p in seq], label=tr("seq"),
+            **style(0))
     if pick is not None:
         par = sorted((int(r["working_set_bytes"]), num(r, "ns_per_cell_gen"))
                      for r in rows if r["program"] == "par"
                      and int(r["threads"]) == pick)
-        ax.plot([p[0] for p in par], [p[1] for p in par], marker="s",
+        ax.plot([p[0] for p in par], [p[1] for p in par],
                 label=tr("par") % pick + (
-                    tr("par_phys") if pick == physical else ""))
+                    tr("par_phys") if pick == physical else ""), **style(1))
     first = rows[0]
     for name, key in (("L1d", "l1d_bytes"), ("L2", "l2_bytes"),
                       ("L3", "l3_bytes")):
@@ -232,16 +276,18 @@ def chart_cache(rows, physical, out):
         if size > 0:
             ax.axvline(size, color=CACHE_COLORS[name], linestyle="--",
                        linewidth=1.2, label="%s = %s" % (name, human(size)))
-    ax.set_xscale("log")
+    ax.set_xscale("log", base=2)
+    xs = [p[0] for p in seq]
+    ax.set_xticks(xs)
+    ax.set_xticklabels([human(x) for x in xs], fontsize=8)
+    ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
     ax.set_yscale("log")
-    for axis_fmt in (ax.yaxis.set_major_formatter, ax.yaxis.set_minor_formatter):
-        axis_fmt(matplotlib.ticker.FuncFormatter(
-            lambda v, _pos: comma("%g" % v)))
+    log_axis(ax.yaxis)
     ax.set_xlabel(tr("ws_x"))
     ax.set_ylabel(tr("ns_y"))
     ax.set_title(tr("cache_t"))
-    ax.grid(True, which="both", alpha=0.3)
-    ax.legend(fontsize=7, loc="best")
+    ax.grid(True, which="major", alpha=0.3)
+    legend_below(ax, ncol=3)
     save(fig, out, "cache")
 
 
