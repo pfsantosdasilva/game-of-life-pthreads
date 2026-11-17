@@ -1,0 +1,2 @@
+A results/p-550xcj550xcr/linhas results/p-550xcj550xcr/colunas results/p-550xcj550xcr/perf_comparison 2
+B results/cachyos-x8664/linhas results/cachyos-x8664/colunas results/cachyos-x8664/perf_comparison 4

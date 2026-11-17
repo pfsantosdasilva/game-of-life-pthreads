@@ -1,2 +1,2 @@
 A results/p-550xcj550xcr Intel Celeron 5205U
-B results/CHANGE_ME Intel Core i5-9300H
+B results/cachyos-x8664/linhas Intel Core i5-9300H

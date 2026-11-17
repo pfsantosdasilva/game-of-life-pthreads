@@ -30,6 +30,18 @@
 # with a dagger and excluded from every efficiency figure). It also writes
 # report/generated/tab_gprof.tex and the gprof / kernel-history macros from
 # results/gprof_seq.txt, results/gprof_seq_opt.txt and results/profile_notes.md.
+#
+# Row bands against column bands: report/decomposicao.txt (option --decomp) has
+# one line per environment, "LABEL ROWS_DIR COLS_DIR PERF_DIR THREADS": the
+# bench.py folders measured with life_par and with life_par_cols in the same
+# session (make bench-all) and the folder written by compare_perf.sh with
+# THREADS threads. From them it writes report/generated/tab_decomp.tex (speedup
+# of both decompositions at the physical core count and the time ratio, per
+# size), report/generated/tab_perf.tex (perf stat counters of both programs),
+# report/generated/macros_decomp.tex (\dec<L>... numbers quoted in the text
+# and \decresumo, the summary sentence for all environments)
+# and report/figures/decomp.pdf. Environments whose folders are missing get
+# \dec<L>presente set to 0 and "--" values.
 
 import argparse
 import csv
@@ -553,18 +565,267 @@ def history_macros():
     }
 
 
+PERF_EVENTS = [
+    ("cycles", "Ciclos"),
+    ("instructions", "Instruções"),
+    ("L1-dcache-loads", "Leituras L1d"),
+    ("L1-dcache-load-misses", "Falhas L1d"),
+    ("cache-references", "Referências à cache"),
+    ("cache-misses", "Falhas de cache"),
+    ("LLC-loads", "Leituras LLC"),
+    ("LLC-load-misses", "Falhas LLC"),
+]
+DEC_NAMES = ["p", "nTam", "razaoMax", "razaoMaxTam", "razaoMin", "razaoMinTam",
+             "sLinMax", "sLinMaxTam", "sColMax", "sColMaxTam", "sLinGrande",
+             "sColGrande", "tamGrande", "resumo", "perfT", "perfTempoLin",
+             "perfTempoCol", "perfTempo", "perfInstr", "perfLum", "perfRef",
+             "perfLlc", "perfMux"]
+
+
+def parse_decomp(path):
+    out = []
+    if not os.path.isfile(path):
+        return out
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            parts = line.split()
+            if len(parts) != 5:
+                continue
+            label, lin, col, perf, threads = parts
+            out.append((label, os.path.join(ROOT, lin), os.path.join(ROOT, col),
+                        os.path.join(ROOT, perf), int(threads)))
+    return out
+
+
+def read_perf(perf_dir, name, threads):
+    csv_path = os.path.join(perf_dir, "%s_T%d.csv" % (name, threads))
+    txt_path = os.path.join(perf_dir, "%s_T%d.txt" % (name, threads))
+    if not (os.path.isfile(csv_path) and os.path.isfile(txt_path)):
+        return None
+    counts, mux = {}, 100.0
+    with open(csv_path, encoding="utf-8") as fh:
+        for line in fh:
+            parts = line.strip().split(";")
+            if len(parts) < 6 or line.startswith("#"):
+                continue
+            try:
+                counts[parts[2]] = float(parts[0])
+                mux = min(mux, float(parts[5].replace(",", ".")))
+            except ValueError:
+                pass
+    with open(txt_path, encoding="utf-8") as fh:
+        m = re.search(r"([\d.,]+) \+- [\d.,]+ seconds time elapsed", fh.read())
+    if not m:
+        return None
+    counts["time"] = float(m.group(1).replace(",", "."))
+    return counts, mux
+
+
+def at_threads(rows, threads):
+    out = {}
+    for r in rows:
+        if r["program"] == "par" and int(r["threads"]) == threads:
+            out[(int(r["rows"]), int(r["cols"]))] = r
+    return out
+
+
+def decomp_env(label, lin_dir, col_dir, perf_dir, perf_t):
+    lin_csv = os.path.join(lin_dir, "bench.csv")
+    col_csv = os.path.join(col_dir, "bench.csv")
+    if not (os.path.isfile(lin_csv) and os.path.isfile(col_csv)):
+        return None
+    lin, col = read_rows(lin_csv), read_rows(col_csv)
+    physical = int(lin[0]["physical_cores"])
+    threads = sorted(set(int(r["threads"]) for r in lin if r["program"] == "par"))
+    p = pick_threads(threads, physical)
+    lp, cp = at_threads(lin, p), at_threads(col, p)
+    sizes = sorted(set(lp) & set(cp))
+    data = []
+    for s in sizes:
+        tl, tc = f(lp[s], "time_s"), f(cp[s], "time_s")
+        data.append((s, f(lp[s], "speedup"), f(cp[s], "speedup"), tc / tl))
+    m = {"p": str(p), "nTam": str(len(sizes))}
+    hi = max(data, key=lambda d: d[3])
+    lo = min(data, key=lambda d: d[3])
+    m["razaoMax"], m["razaoMaxTam"] = fmt(hi[3], 2), size_tex(*hi[0])
+    m["razaoMin"], m["razaoMinTam"] = fmt(lo[3], 2), size_tex(*lo[0])
+    bl = max(data, key=lambda d: d[1])
+    bc = max(data, key=lambda d: d[2])
+    m["sLinMax"], m["sLinMaxTam"] = fmt(bl[1], 2), size_tex(*bl[0])
+    m["sColMax"], m["sColMaxTam"] = fmt(bc[2], 2), size_tex(*bc[0])
+    m["sLinGrande"], m["sColGrande"] = fmt(data[-1][1], 2), fmt(data[-1][2], 2)
+    m["tamGrande"] = size_tex(*data[-1][0])
+    worse = [d for d in data if d[3] > 1.0]
+    if len(worse) == len(data):
+        m["resumo"] = r"em todos os %d tamanhos medidos" % len(data)
+    elif not worse:
+        m["resumo"] = r"em nenhum dos %d tamanhos medidos" % len(data)
+    else:
+        m["resumo"] = r"em %d dos %d tamanhos medidos" % (len(worse), len(data))
+    rl = read_perf(perf_dir, "linhas", perf_t)
+    rc = read_perf(perf_dir, "colunas", perf_t)
+    perf = None
+    if rl and rc:
+        perf = (rl[0], rc[0])
+        ratio = lambda k: rc[0][k] / rl[0][k]
+        m["perfT"] = str(perf_t)
+        m["perfTempoLin"] = fmt(rl[0]["time"], 3)
+        m["perfTempoCol"] = fmt(rc[0]["time"], 3)
+        m["perfTempo"] = fmt(ratio("time"), 2)
+        m["perfInstr"] = fmt(ratio("instructions"), 2)
+        m["perfLum"] = fmt(ratio("L1-dcache-load-misses"), 2)
+        m["perfRef"] = fmt(ratio("cache-references"), 2)
+        m["perfLlc"] = fmt(ratio("LLC-load-misses"), 2)
+        m["perfMux"] = fmt(min(rl[1], rc[1]), 0)
+    return {"label": label, "physical": physical, "p": p, "data": data,
+            "macros": m, "perf": perf}
+
+
+def decomp_files(path):
+    envs = []
+    for label, lin, col, perf, t in parse_decomp(path):
+        e = decomp_env(label, lin, col, perf, t)
+        envs.append((label, e))
+    lines = []
+    for label, e in envs:
+        vals = e["macros"] if e else {}
+        lines.append(r"\newcommand{\dec%spresente}{%d}" % (label, 1 if e else 0))
+        for name in DEC_NAMES:
+            lines.append(r"\newcommand{\dec%s%s}{%s}" % (label, name,
+                                                         vals.get(name, PEND)))
+    found = [(l, e["macros"]["resumo"]) for l, e in envs if e]
+    if found and len(set(r for _, r in found)) == 1:
+        both = "%s, %s" % (found[0][1], "tanto no ambiente %s quanto no %s" % (
+            found[0][0], found[1][0]) if len(found) == 2 else
+            "no ambiente %s" % found[0][0])
+    else:
+        both = join_pt("%s no ambiente %s" % (r, l) for l, r in found) or PEND
+    lines.append(r"\newcommand{\decresumo}{%s}" % both)
+    write(os.path.join(GEN, "macros_decomp.tex"), "\n".join(lines) + "\n")
+    present = [(l, e) for l, e in envs if e]
+    if not present:
+        return
+    sizes = sorted(set(d[0] for _, e in present for d in e["data"]))
+    head = " & ".join(r"\multicolumn{3}{c}{Ambiente %s ($p=%d$)}" % (l, e["p"])
+                      for l, e in present)
+    cmid = "".join(r"\cmidrule(lr){%d-%d}" % (2 + 3 * i, 4 + 3 * i)
+                   for i in range(len(present)))
+    sub = " & ".join([r"$S_p$ lin. & $S_p$ col. & $T_{\text{col}}/T_{\text{lin}}$"]
+                     * len(present))
+    out = [r"\begin{table}[htbp]", r"\centering", r"\small",
+           r"\begin{tabular}{l%s}" % ("rrr" * len(present)), r"\toprule",
+           r" & %s \\" % head, cmid, r"Tamanho & %s \\" % sub, r"\midrule"]
+    for s in sizes:
+        cells = []
+        for _, e in present:
+            d = next((d for d in e["data"] if d[0] == s), None)
+            cells += ["--"] * 3 if d is None else [
+                fmt(d[1], 2), fmt(d[2], 2), fmt(d[3], 2)]
+        out.append("%s & %s \\\\" % (size_tex(*s), " & ".join(cells)))
+    out += [r"\bottomrule", r"\end{tabular}",
+            r"\caption{Divisão em faixas de linhas (\texttt{life\_par}) "
+            r"contra faixas de colunas (\texttt{life\_par\_cols}), com $p$ "
+            r"igual ao número de núcleos físicos de cada ambiente. $S_p$ é o "
+            r"speedup em relação ao sequencial da mesma sessão de medição e "
+            r"$T_{\text{col}}/T_{\text{lin}}$ é a razão entre as medianas do "
+            r"laço de gerações; valores acima de 1 indicam que a divisão por "
+            r"colunas foi mais lenta.}\label{tab:decomp}", r"\end{table}"]
+    write(os.path.join(GEN, "tab_decomp.tex"), "\n".join(out) + "\n")
+
+    withperf = [(l, e) for l, e in present if e["perf"]]
+    if withperf:
+        head = " & ".join(r"\multicolumn{3}{c}{Ambiente %s ($p=%s$)}" % (
+            l, e["macros"]["perfT"]) for l, e in withperf)
+        cmid = "".join(r"\cmidrule(lr){%d-%d}" % (2 + 3 * i, 4 + 3 * i)
+                       for i in range(len(withperf)))
+        sub = " & ".join(["Linhas & Colunas & Razão"] * len(withperf))
+        out = [r"\begin{table}[htbp]", r"\centering", r"\small",
+               r"\begin{tabular}{l%s}" % ("rrr" * len(withperf)), r"\toprule",
+               r" & %s \\" % head, cmid, r"Contador & %s \\" % sub,
+               r"\midrule"]
+        for key, name in PERF_EVENTS + [("time", "Tempo total (s)")]:
+            cells = []
+            for _, e in withperf:
+                a, b = e["perf"][0].get(key), e["perf"][1].get(key)
+                if a is None or b is None:
+                    cells += ["--"] * 3
+                    continue
+                if key == "time":
+                    cells += [fmt(a, 3), fmt(b, 3)]
+                else:
+                    cells += [fmt(a / 1e6, 2), fmt(b / 1e6, 2)]
+                cells.append(fmt(b / a, 2))
+            if key == "time":
+                out.append(r"\midrule")
+            out.append("%s & %s \\\\" % (name, " & ".join(cells)))
+        out += [r"\bottomrule", r"\end{tabular}",
+                r"\caption{Contadores de hardware do \texttt{perf stat} "
+                r"(média de 5 execuções, em milhões de eventos) para a matriz "
+                r"2000$\times$2000 com 200 gerações, com $p$ igual ao número "
+                r"de núcleos físicos. Os contadores cobrem o processo inteiro, "
+                r"incluindo leitura e escrita, que são idênticas nos dois "
+                r"programas; a razão é colunas/linhas.}\label{tab:perf}",
+                r"\end{table}"]
+        write(os.path.join(GEN, "tab_perf.tex"), "\n".join(out) + "\n")
+    decomp_figure(present)
+
+
+def decomp_figure(present):
+    target = os.path.join(FIG, "decomp.pdf")
+    if os.path.exists(target):
+        os.remove(target)
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        import matplotlib.ticker
+    except ImportError:
+        sys.stderr.write("warning: matplotlib missing; decomp.pdf not drawn\n")
+        return
+    fig, axes = plt.subplots(1, len(present), figsize=(5 * len(present), 3.8),
+                             squeeze=False)
+    for ax, (label, e) in zip(axes[0], present):
+        x = [d[0][0] for d in e["data"]]
+        ax.plot(x, [d[1] for d in e["data"]], marker="o",
+                label="Faixas de linhas")
+        ax.plot(x, [d[2] for d in e["data"]], marker="s",
+                label="Faixas de colunas")
+        ax.axhline(e["p"], color="black", linestyle=":", linewidth=1,
+                   label="Ideal ($p=%d$)" % e["p"])
+        ax.axhline(1, color="grey", linestyle="--", linewidth=1)
+        ax.set_xscale("log", base=2)
+        ax.set_xticks(x)
+        ax.set_xticklabels([str(v) for v in x])
+        ax.minorticks_off()
+        ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(
+            lambda v, _pos: ("%g" % v).replace(".", ",")))
+        ax.set_xlabel("Lado da matriz quadrada (células)")
+        ax.set_ylabel("Speedup com $p=%d$" % e["p"])
+        ax.set_title("Ambiente %s" % label)
+        ax.grid(True, alpha=0.3)
+        ax.legend(fontsize=8)
+    fig.tight_layout()
+    os.makedirs(FIG, exist_ok=True)
+    fig.savefig(target, bbox_inches="tight")
+    plt.close(fig)
+
+
 def main():
     p = argparse.ArgumentParser(description="Generate the LaTeX tables, macros "
                                 "and figures of the report from the benchmark "
                                 "results.")
     p.add_argument("--env", default=os.path.join(REPORT, "environments.txt"),
                    help="environments file (default: report/environments.txt)")
+    p.add_argument("--decomp", default=os.path.join(REPORT, "decomposicao.txt"),
+                   help="row/column comparison file (default: "
+                   "report/decomposicao.txt)")
     args = p.parse_args()
     for old in os.listdir(GEN) if os.path.isdir(GEN) else []:
         if old.endswith(".tex"):
             os.remove(os.path.join(GEN, old))
     for label, dirpath, model in parse_envs(args.env):
         do_env(label, dirpath, model)
+    decomp_files(args.decomp)
     values = gprof_files()
     values.update(history_macros())
     lines = [r"\newcommand{\%s}{%s}" % (k, v) for k, v in values.items()]
